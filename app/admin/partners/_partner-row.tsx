@@ -5,6 +5,7 @@ import { SenderEditor } from './_sender-editor'
 import { SubdomainEditor } from './_subdomain-editor'
 import { AllocationEditor } from './_allocation-editor'
 import { DisciplineEditor } from './_discipline-editor'
+import { PartnerAccess } from './_partner-access'
 
 type Partner = {
   id: string
@@ -18,6 +19,15 @@ type Partner = {
   created_at: string
   /** Active partner_disciplines slugs — empty means unrestricted (Spec 20). */
   disciplines: string[]
+  stats: PartnerUsage | null
+}
+
+export type PartnerUsage = {
+  staff: number
+  candidates: number
+  candidatesWithResults: number
+  creditsIssued: number
+  creditsUsed: number
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -26,13 +36,14 @@ const STATUS_STYLE: Record<string, string> = {
   suspended: 'bg-red-50 border-red-200 text-red-700',
 }
 
-export type DetailTab = 'sender' | 'subdomain' | 'allocation' | 'disciplines'
+export type DetailTab = 'sender' | 'subdomain' | 'allocation' | 'disciplines' | 'access'
 
 const DETAIL_TABS: { key: DetailTab; label: string }[] = [
   { key: 'sender', label: 'Email sender' },
   { key: 'subdomain', label: 'Subdomain' },
   { key: 'allocation', label: 'Credit allocation' },
   { key: 'disciplines', label: 'Disciplines' },
+  { key: 'access', label: 'Access & deletion' },
 ]
 
 export function PartnerRow({
@@ -61,6 +72,11 @@ export function PartnerRow({
           <div className="text-xs text-slate-500 truncate">
             {partner.slug} · {partner.contact_email}
           </div>
+          {partner.stats && (
+            <div className="text-xs text-slate-500 mt-0.5" data-testid="partner-usage">
+              {partner.stats.staff} staff · {partner.stats.candidates} candidates · {partner.stats.candidatesWithResults} with results · {partner.stats.creditsUsed}/{partner.stats.creditsIssued} credits used
+            </div>
+          )}
         </div>
         <div className="shrink-0 flex items-center gap-3">
           {partner.disciplines.length === 0 && (
@@ -138,6 +154,14 @@ export function PartnerRow({
           )}
           {tab === 'disciplines' && (
             <DisciplineEditor partnerId={partner.id} initialDisciplines={partner.disciplines} />
+          )}
+          {tab === 'access' && (
+            <PartnerAccess
+              partnerId={partner.id}
+              partnerName={partner.name}
+              status={partner.status}
+              staff={partner.stats?.staff ?? null}
+            />
           )}
         </div>
       )}

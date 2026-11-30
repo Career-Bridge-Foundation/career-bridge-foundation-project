@@ -10,6 +10,8 @@ import {
   Users,
   Building2,
   ChevronRight,
+  BarChart3,
+  UserCog,
   X,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -23,6 +25,20 @@ const ALL_NAV = [
     label: 'Overview',
     icon: LayoutDashboard,
     exact: true,
+    roles: ['admin', 'super_admin'],
+  },
+  {
+    href: '/admin/analytics',
+    label: 'Analytics',
+    icon: BarChart3,
+    exact: false,
+    roles: ['admin', 'super_admin'],
+  },
+  {
+    href: '/admin/users',
+    label: 'Users',
+    icon: UserCog,
+    exact: false,
     roles: ['admin', 'super_admin'],
   },
   {

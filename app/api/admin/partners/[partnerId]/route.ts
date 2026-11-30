@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireSuperAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { isValidSubdomainFormat, RESERVED_SUBDOMAINS } from '@/lib/partners/branding'
+import { AdminError, deletePartner } from '@/lib/admin/manage'
 
 export const runtime = 'nodejs'
 
@@ -116,5 +117,31 @@ export async function PATCH(
     return NextResponse.json({ success: true, ...updates })
   } catch {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+}
+
+/**
+ * DELETE /api/admin/partners/[partnerId]?purgeHistory=1 — super-admin only.
+ * Without purgeHistory it refuses (409) when the partner has candidate or
+ * financial history; see deletePartner() in lib/admin/manage.ts.
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ partnerId: string }> }
+) {
+  try {
+    await requireSuperAdmin()
+  } catch {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+  try {
+    const { partnerId } = await params
+    const purgeHistory = new URL(request.url).searchParams.get('purgeHistory') === '1'
+    const result = await deletePartner(partnerId, purgeHistory)
+    return NextResponse.json({ success: true, ...result })
+  } catch (err) {
+    if (err instanceof AdminError) return NextResponse.json({ error: err.message }, { status: err.status })
+    console.error('[api/admin/partners DELETE]', err)
+    return NextResponse.json({ error: 'Something went wrong' }, { status: 500 })
   }
 }

@@ -31,7 +31,8 @@ function LoginForm() {
     setError(null)
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
-      setError(error.message)
+      // Supabase reports a banned (admin-suspended) account as "User is banned".
+      setError(/banned/i.test(error.message) ? 'Your access has been suspended. Contact the Evidentize team if you think this is a mistake.' : error.message)
       setLoading(false)
       return
     }
@@ -76,7 +77,8 @@ function LoginForm() {
     }
   }
 
-  const displayError = error || urlError
+  const displayError =
+    error || (urlError === 'account_suspended' ? 'Your access has been suspended. Contact the Evidentize team if you think this is a mistake.' : urlError)
 
   return (
     <div className="min-h-screen flex flex-col">

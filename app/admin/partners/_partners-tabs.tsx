@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { PartnerInviteForm } from './_partner-invite-form'
-import { PartnerRow } from './_partner-row'
+import { PartnerRow, type PartnerUsage } from './_partner-row'
 import { TermsManager } from './_terms-manager'
 import type { TermsDoc } from './_version-history'
 
@@ -16,6 +16,7 @@ type Partner = {
   email_sender_domain: string | null
   created_at: string
   disciplines: string[]
+  stats: PartnerUsage | null
 }
 
 type TabKey = 'organisations' | 'terms'

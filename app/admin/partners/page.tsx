@@ -2,6 +2,8 @@ import React from 'react'
 import { supabaseServer } from '@/lib/supabase/server'
 import { requireSuperAdmin } from '@/lib/auth/permissions'
 import { PartnersTabs } from './_partners-tabs'
+import { loadAnalytics } from '@/lib/admin/directory'
+import { StatTile } from '../_ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +40,25 @@ export default async function PartnersPage() {
     list.push(r.discipline as string)
     rangeByPartner.set(r.partner_id as string, list)
   }
-  const partnersWithRange = (partners ?? []).map((p) => ({ ...p, disciplines: rangeByPartner.get(p.id) ?? [] }))
+  // Per-partner usage (staff, candidates, results, credits) for the rows and
+  // the summary tiles. Non-fatal: the page still works without it.
+  const analytics = await loadAnalytics().catch(() => null)
+  const statsBy = new Map((analytics?.partners.stats ?? []).map(s => [s.id, s]))
+  const partnersWithRange = (partners ?? []).map((p) => {
+    const st = statsBy.get(p.id)
+    return {
+      ...p,
+      disciplines: rangeByPartner.get(p.id) ?? [],
+      stats: st ? { staff: st.staff, candidates: st.candidates, candidatesWithResults: st.candidatesWithResults, creditsIssued: st.creditsIssued, creditsUsed: st.creditsUsed } : null,
+    }
+  })
+  const totals = {
+    total: partnersWithRange.length,
+    active: partnersWithRange.filter(p => p.status === 'approved').length,
+    suspended: partnersWithRange.filter(p => p.status === 'suspended').length,
+    candidates: analytics?.partners.stats.reduce((a, s) => a + s.candidates, 0) ?? 0,
+    staff: analytics?.partners.stats.reduce((a, s) => a + s.staff, 0) ?? 0,
+  }
 
   const error = partnersError ?? termsError ?? rangeError
 
@@ -49,6 +69,13 @@ export default async function PartnersPage() {
         <p className="text-sm mt-1 text-slate-600">
           Organisations and the Evidentize platform terms.
         </p>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <StatTile label="Partners" value={totals.total} sub={`${totals.active} active`} testId="partners-total" />
+        <StatTile label="Suspended" value={totals.suspended} sub="Access revoked" accent="#e11d48" />
+        <StatTile label="Partner staff" value={totals.staff} sub="Partner & mentor logins" accent="#003359" href="/admin/users?role=partner" />
+        <StatTile label="Partner candidates" value={totals.candidates} sub="Across all partners" accent="#006FAD" />
       </div>
 
       {error ? (

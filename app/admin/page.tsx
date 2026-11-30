@@ -25,6 +25,8 @@ import {
 import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { ImportButton } from './_import-button'
+import { loadAnalytics, type Analytics } from '@/lib/admin/directory'
+import { PlatformSummary } from './_platform-summary'
 
 export const dynamic = 'force-dynamic'
 
@@ -634,7 +636,16 @@ export default async function AdminPage() {
   let certPendingCount = 0
   let publishedLast30 = 0
 
+  let platform: Analytics | null = null
+
   if (showFullAnalytics) {
+    // Platform-wide numbers (users, candidates, partners, results). A failure
+    // here must not take down the rest of the dashboard.
+    platform = await loadAnalytics().catch(err => {
+      console.error('[admin dashboard] analytics failed', err)
+      return null
+    })
+
     const { data: roleRows } = await supabaseServer
       .from('user_roles')
       .select('user_id, email, role')
@@ -759,6 +770,9 @@ export default async function AdminPage() {
           </Link>
         </div>
       </div>
+
+      {/* ── Platform summary: users, candidates, partners, results ─────────── */}
+      {platform && <PlatformSummary a={platform} isSuperAdmin={ctx.role === 'super_admin'} />}
 
       {/* ── Row 1: Hero card + 3 stat cards ──────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

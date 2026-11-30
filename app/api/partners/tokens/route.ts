@@ -80,6 +80,17 @@ export async function POST(request: Request) {
 
     const partnerId: string = row.partner_id
 
+    // A suspended partner's keys stop working immediately (and start again
+    // on restore — so suspension doesn't permanently revoke them).
+    const { data: partnerRow } = await supabaseServer
+      .from('partners')
+      .select('status')
+      .eq('id', partnerId)
+      .maybeSingle()
+    if (!partnerRow || partnerRow.status === 'suspended') {
+      return NextResponse.json(INVALID_CREDENTIALS, { status: 401 })
+    }
+
     // Fire-and-forget: record last use. Never block or fail the response on it.
     after(async () => {
       const { error } = await supabaseServer

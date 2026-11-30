@@ -34,7 +34,8 @@ export function AdminBreadcrumb() {
       {segments.map((seg, i) => {
         const href = '/admin/' + segments.slice(0, i + 1).join('/')
         const isLast = i === segments.length - 1
-        const label = seg.charAt(0).toUpperCase() + seg.slice(1)
+        // UUID segments (e.g. /admin/users/<id>) read as noise — show "Details".
+        const label = /^[0-9a-f-]{36}$/i.test(seg) ? 'Details' : seg.charAt(0).toUpperCase() + seg.slice(1)
         return (
           <React.Fragment key={href}>
             <ChevronRight />

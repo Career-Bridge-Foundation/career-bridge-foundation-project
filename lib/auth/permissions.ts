@@ -65,6 +65,11 @@ export async function getCurrentUserRole(): Promise<RoleContext | null> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
 
+  // Suspended accounts (admin "revoke access") hold no role at all, even if
+  // their access token hasn't expired yet.
+  const bannedUntil = (user as { banned_until?: string | null }).banned_until
+  if (bannedUntil && new Date(bannedUntil).getTime() > Date.now()) return null
+
   const appMeta = (user.app_metadata ?? {}) as {
     user_role?: UserRole
     permissions?: AdminPermissions
@@ -135,21 +140,33 @@ export async function requireReviewerOrAdmin(): Promise<RoleContext> {
   return ctx
 }
 
-/** Requires partner role with a linked partner org. */
+/** A suspended partner org locks out all of its partner and mentor users. */
+async function assertPartnerActive(partnerId: string): Promise<void> {
+  const { data } = await supabaseServer
+    .from('partners')
+    .select('status')
+    .eq('id', partnerId)
+    .maybeSingle()
+  if (!data || data.status === 'suspended') throw new Error('Forbidden')
+}
+
+/** Requires partner role with a linked, non-suspended partner org. */
 export async function requirePartner(): Promise<RoleContext> {
   const ctx = await getCurrentUserRole()
   if (!ctx || ctx.role !== 'partner' || !ctx.partnerId) {
     throw new Error('Forbidden')
   }
+  await assertPartnerActive(ctx.partnerId)
   return ctx
 }
 
-/** Requires mentor role with a linked partner org. */
+/** Requires mentor role with a linked, non-suspended partner org. */
 export async function requireMentor(): Promise<RoleContext> {
   const ctx = await getCurrentUserRole()
   if (!ctx || ctx.role !== 'mentor' || !ctx.partnerId) {
     throw new Error('Forbidden')
   }
+  await assertPartnerActive(ctx.partnerId)
   return ctx
 }
 

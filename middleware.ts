@@ -98,10 +98,37 @@ export async function middleware(request: NextRequest) {
   )
 
   // Do not add code between createServerClient and getUser()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
 
   const { pathname } = request.nextUrl
-  const isAdminPath    = pathname.startsWith('/admin') || pathname.startsWith('/api/admin')
+
+  // ── Suspended accounts ───────────────────────────────────────────────────
+  // An admin "revoke access" bans the auth user. Supabase then rejects even
+  // an unexpired access token with "User is banned" (user comes back null) —
+  // clear the stale session cookies and tell them why, rather than leaving
+  // them looking signed-in-but-broken.
+  if (!user && authError && /banned/i.test(authError.message)) {
+    await supabase.auth.signOut({ scope: 'local' })
+    if (pathname.startsWith('/api/')) {
+      const res = new NextResponse(JSON.stringify({ error: 'account_suspended' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      })
+      supabaseResponse.cookies.getAll().forEach(c => res.cookies.set(c))
+      return res
+    }
+    if (!pathname.startsWith('/auth')) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/auth/login'
+      url.search = '?error=account_suspended'
+      const res = NextResponse.redirect(url)
+      supabaseResponse.cookies.getAll().forEach(c => res.cookies.set(c))
+      return res
+    }
+    return supabaseResponse
+  }
+
+  const isAdminPath   = pathname.startsWith('/admin') || pathname.startsWith('/api/admin')
   const isReviewerPath = pathname.startsWith('/reviewer') || pathname.startsWith('/api/reviewer')
   const isPartnerPath  = pathname.startsWith('/partner') || pathname.startsWith('/api/partner')
 
