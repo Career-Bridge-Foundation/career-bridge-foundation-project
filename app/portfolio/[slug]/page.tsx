@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getPortfolioBySlug } from '@/lib/portfolio/getPortfolioBySlug';
+import { PLATFORM_NAME } from '@/lib/partners/metadata';
 import { createClient } from '@/lib/supabase/server';
 import { getCandidateHomeSubdomain } from '@/lib/partners/candidateHomeSubdomain';
 import { ROOT_DOMAIN, isPartnerSubdomainLabel, resolvePartnerBranding } from '@/lib/partners/branding';
@@ -23,19 +24,24 @@ export async function generateMetadata({
   if (!data) return { title: 'Portfolio not found' };
 
   const { candidate, profile } = data;
+  // Portfolios always render on the canonical host (middleware redirects
+  // /portfolio/* off partner subdomains so they outlive a partner), so they
+  // stay platform-branded. `absolute` skips the root "%s | <brand>" template,
+  // which would otherwise repeat the brand.
+  const portfolioTitle = `${candidate.fullName} — ${PLATFORM_NAME} Portfolio`;
   return {
-    title: `${candidate.fullName} — Evidentize Portfolio`,
+    title: { absolute: portfolioTitle },
     description:
       profile.headline ??
-      `${candidate.fullName}'s verified Evidentize portfolio`,
+      `${candidate.fullName}'s verified ${PLATFORM_NAME} portfolio`,
     openGraph: {
-      title:       `${candidate.fullName} — Evidentize Portfolio`,
-      description: profile.headline ?? `${candidate.fullName}'s verified Evidentize portfolio`,
+      title:       portfolioTitle,
+      description: profile.headline ?? `${candidate.fullName}'s verified ${PLATFORM_NAME} portfolio`,
       images:      [`/portfolio/${slug}/opengraph-image`],
     },
     twitter: {
       card:   'summary_large_image',
-      title:  `${candidate.fullName} — Evidentize Portfolio`,
+      title:  portfolioTitle,
       images: [`/portfolio/${slug}/opengraph-image`],
     },
   };

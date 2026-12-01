@@ -12,7 +12,7 @@ const NAV_LINKS = [
   {
     id: 2,
     name: "How It Works",
-    url: "https://evidentize.io/how-it-works"
+    url: "/how-it-works"
   },
   {
     id: 3,
