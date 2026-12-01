@@ -3,6 +3,7 @@ import { requirePartner } from '@/lib/auth/permissions'
 import { getPartnerMentors, type PartnerMentor } from '@/lib/partners/mentorRoster'
 import { getPartnerCandidates, type PartnerCandidate } from '@/lib/partners/candidateProgress'
 import { getPartnerInvites, type PartnerInvite } from '@/lib/partners/inviteRoster'
+import { getPartnerSubadmins, type PartnerSubadmin } from '@/lib/partners/teamMembers'
 import { availableDisciplineNames } from '@/lib/disciplines-data'
 import { TeamTabs } from './_team-tabs'
 
@@ -19,12 +20,14 @@ export default async function PartnerTeamPage() {
   let mentors: PartnerMentor[] = []
   let roster: PartnerCandidate[] = []
   let invites: PartnerInvite[] = []
+  let subadmins: PartnerSubadmin[] = []
   let loadError = false
   try {
     // requirePartner guarantees a non-null partnerId.
     mentors = await getPartnerMentors(ctx.partnerId!)
     roster = await getPartnerCandidates(ctx.partnerId!)
     invites = await getPartnerInvites(ctx.partnerId!)
+    subadmins = await getPartnerSubadmins(ctx.partnerId!)
   } catch {
     loadError = true
   }
@@ -49,6 +52,8 @@ export default async function PartnerTeamPage() {
           roster={roster.map((r) => ({ userId: r.userId, fullName: r.fullName, email: r.email }))}
           availableDisciplines={availableDisciplineNames}
           invites={invites}
+          subadmins={subadmins}
+          currentUserId={ctx.userId}
         />
       )}
     </div>
