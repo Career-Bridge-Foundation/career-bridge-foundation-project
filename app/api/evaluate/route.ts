@@ -6,6 +6,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { ensurePortfolioProfile } from "@/lib/portfolio/ensureProfile";
 import { getActiveRubric } from "@/lib/portfolio/getActiveRubric";
 import { getSimulationBySlug } from "@/lib/practice/getPracticeSimulation";
+import { revokeSupersededCredential } from "@/lib/credentials/revokeSupersededCredential";
 import type { VerdictBand } from "@/types/database";
 
 // Vercel/Next.js function timeout — Claude evaluation calls can take 30–90s
@@ -624,6 +625,24 @@ export async function POST(request: NextRequest) {
         warnings.push({
           message: "Your evaluation was scored, but your session status could not be updated.",
           details: sessionUpdateError.message,
+        });
+      }
+
+      // ── Retake rule: latest attempt overrides, earlier credential revoked ──
+      // Only once this attempt's result is safely stored — otherwise the
+      // candidate would lose their old credential with nothing to replace it.
+      // Never throws (see lib/credentials/revokeSupersededCredential.ts).
+      if (!evaluationWriteError) {
+        const { data: sessionForRevoke } = await supabaseServer
+          .from("simulation_sessions")
+          .select("started_at")
+          .eq("id", session_id)
+          .maybeSingle();
+        await revokeSupersededCredential(supabaseServer, {
+          userId: user.id,
+          simulationSlug: simulation_slug,
+          sessionId: session_id,
+          sessionStartedAt: (sessionForRevoke?.started_at as string | null) ?? null,
         });
       }
     } catch (dbErr) {

@@ -1,18 +1,20 @@
 import type { PortfolioData } from '@/lib/portfolio/getPortfolioBySlug';
 import { PortfolioHeader } from '../PortfolioHeader';
-import { SimulationCard } from '../SimulationCard';
+import { SimulationList } from '../SimulationList';
 
 const NAVY = '#003359';
 const TEAL = '#4DC5D2';
 
 function StatsBar({
   stats,
+  showCredentials,
 }: {
   stats: { simulationCount: number; credentialCount: number; disciplineCount: number };
+  showCredentials: boolean;
 }) {
   const items = [
     { value: stats.simulationCount, label: 'Simulations' },
-    { value: stats.credentialCount, label: 'Credentials' },
+    ...(showCredentials ? [{ value: stats.credentialCount, label: 'Credentials' }] : []),
     { value: stats.disciplineCount, label: 'Disciplines' },
   ];
 
@@ -94,7 +96,9 @@ export function ProfessionalTemplate({ data }: Props) {
       />
 
       {/* ── Stats bar ──────────────────────────────────────────── */}
-      <StatsBar stats={stats} />
+      {profile.display.showStats && (
+        <StatsBar stats={stats} showCredentials={profile.display.showCertificates} />
+      )}
 
       {/* ── Simulation cards ───────────────────────────────────── */}
       {simulations.length > 0 && (
@@ -109,15 +113,11 @@ export function ProfessionalTemplate({ data }: Props) {
             <SectionLabel>Verified Simulations</SectionLabel>
           </div>
 
-          <div className="flex flex-col" style={{ gap: '10px' }}>
-            {simulations.map((sim, i) => (
-              <SimulationCard
-                key={sim.simulationSlug}
-                sim={sim}
-                animationDelay={0.60 + i * 0.10}
-              />
-            ))}
-          </div>
+          <SimulationList
+            simulations={simulations}
+            layout={profile.display.layout}
+            baseDelay={0.60}
+          />
         </div>
       )}
     </>

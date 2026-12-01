@@ -13,9 +13,12 @@ function formatDate(iso: string) {
 export function SimulationCard({
   sim,
   animationDelay = 0,
+  compact = false,
 }: {
   sim: SimulationOnPortfolio;
   animationDelay?: number;
+  /** Compact layout: one slim row, no expandable details. */
+  compact?: boolean;
 }) {
   return (
     <div
@@ -27,13 +30,13 @@ export function SimulationCard({
       }}
     >
       {/* ── Static header — server-rendered ── */}
-      <div className="px-6 py-5 flex flex-col gap-3">
+      <div className={compact ? 'px-5 py-3 flex items-center gap-4 flex-wrap' : 'px-6 py-5 flex flex-col gap-3'}>
 
-        <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className={compact ? 'contents' : 'flex items-center justify-between gap-4 flex-wrap'}>
           {sim.showScores ? (
             <VerdictChip band={sim.highestBand} />
           ) : (
-            <span /> /* placeholder so credential link stays right-aligned */
+            !compact && <span /> /* placeholder so credential link stays right-aligned */
           )}
 
           {sim.credentialStatus === 'issued' && sim.credentialUrl && (
@@ -57,8 +60,8 @@ export function SimulationCard({
           )}
         </div>
 
-        <div>
-          <p style={{ fontWeight: 700, color: NAVY, fontSize: '16px', marginBottom: '3px' }}>
+        <div className={compact ? 'flex-1 min-w-[180px] order-first' : undefined}>
+          <p style={{ fontWeight: 700, color: NAVY, fontSize: compact ? '14px' : '16px', marginBottom: compact ? '1px' : '3px' }}>
             {sim.title}
           </p>
           <p style={{ fontSize: '12px', color: '#888', letterSpacing: '0.04em' }}>
@@ -69,7 +72,7 @@ export function SimulationCard({
       </div>
 
       {/* ── Expandable section — client island ── */}
-      <ExpandableDetails sim={sim} />
+      {!compact && <ExpandableDetails sim={sim} />}
     </div>
   );
 }

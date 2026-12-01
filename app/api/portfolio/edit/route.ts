@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { validateDisplaySettings, type PortfolioDisplaySettings } from '@/lib/portfolio/displaySettings';
 
 const HEADLINE_MAX     = 120;
 const BIO_MAX          = 500;
@@ -181,6 +182,13 @@ export async function POST(request: NextRequest) {
     template = body.template as PortfolioTemplate;
   }
 
+  let displaySettings: PortfolioDisplaySettings | undefined;
+  if (body.display_settings !== undefined && body.display_settings !== null) {
+    const ds = validateDisplaySettings(body.display_settings);
+    if (!ds.ok) return json({ error: ds.error }, 400);
+    displaySettings = ds.value;
+  }
+
   // UPDATE only the allowed fields. user_id, slug, and is_public are
   // intentionally excluded — they are not editable here.
   const { error } = await supabase
@@ -197,6 +205,20 @@ export async function POST(request: NextRequest) {
 
   if (error) {
     return json({ error: error.message }, 500);
+  }
+
+  // Separate UPDATE so a missing display_settings column (migration
+  // 20261201_001 not applied yet) can't block saving the rest of the profile.
+  if (displaySettings) {
+    const { error: displayError } = await supabase
+      .from('portfolio_profiles')
+      .update({ display_settings: displaySettings })
+      .eq('user_id', user.id);
+
+    if (displayError) {
+      console.error('[portfolio/edit] display_settings update failed', displayError.message);
+      return json({ error: 'Your profile was saved, but your display settings could not be saved. Please try again.' }, 500);
+    }
   }
 
   // Per-simulation visibility upserts. Each row is scoped to the

@@ -31,3 +31,17 @@ export function achievingResult<T extends { verdict_band: string; evaluated_at: 
     return best;
   });
 }
+
+/**
+ * From an array of evaluation result rows, returns the most recently
+ * evaluated one. This is the candidate's current result for a simulation:
+ * a retake overrides earlier attempts, whether the new band is higher or
+ * lower (the retake modal warns the candidate about this before they start).
+ * Returns null for an empty array.
+ */
+export function latestResult<T extends { evaluated_at: string }>(results: T[]): T | null {
+  if (results.length === 0) return null;
+  return results.reduce((latest, current) =>
+    current.evaluated_at > latest.evaluated_at ? current : latest
+  );
+}

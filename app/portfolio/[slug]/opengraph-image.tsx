@@ -27,7 +27,8 @@ export default async function OgImage({
   // Render a generic branded fallback if portfolio not found
   const name     = data?.candidate.fullName ?? 'Evidentize Portfolio';
   const headline = data?.profile.headline   ?? null;
-  const bands    = (data?.simulations ?? []).map(s => s.highestBand).slice(0, 4);
+  // Respect the candidate's "hide results" choices — no bands in the share image.
+  const bands    = (data?.simulations ?? []).filter(s => s.showScores).map(s => s.highestBand).slice(0, 4);
 
   const [fraunces, inter] = await Promise.all([
     loadGoogleFont('Fraunces', 700),

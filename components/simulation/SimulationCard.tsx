@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import type { Simulation } from "@/types";
 import { AssessmentPackModal } from "@/components/simulation/AssessmentPackModal";
 import { NoAccessModal } from "@/components/simulation/NoAccessModal";
+import { RetakeWarningModal } from "@/components/simulation/RetakeWarningModal";
 import { hasIncompleteActivation } from "@/lib/access-control";
+import { useMyAttempt } from "@/hooks/useMyAttempts";
 
 interface SimulationCardProps {
   simulation: Simulation;
@@ -19,6 +21,12 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
 
   const isAssessed = sim.simulation_type === "assessed";
   const [checkingResume, setCheckingResume] = useState(false);
+  const [retakeOpen, setRetakeOpen] = useState(false);
+  // The candidate's current (latest) result for this simulation, if any.
+  // Only assessed simulations count as "completed" — practice runs are
+  // stored separately and never produce evaluation_results rows.
+  const { attempt, loading: attemptLoading } = useMyAttempt(sim.slug);
+  const completed = isAssessed ? attempt : null;
 
   async function handleStart() {
     if (hasAccess === null || checkingResume) return; // still loading access state
@@ -36,18 +44,15 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
         return;
       }
 
-      // No discipline access from their programme (Spec 20): explain that,
-      // rather than offering codes or a purchase. Checked after the resume
-      // path above so an attempt started before access was removed can still
-      // be finished.
-      if (!hasAccess) {
-        setNoAccessOpen(true);
+      // Already completed: warn (two steps) before starting a retake. The
+      // resume check above runs first, so a retake the candidate already
+      // confirmed and started isn't warned about again.
+      if (completed) {
+        setRetakeOpen(true);
         return;
       }
 
-      // Otherwise: show the Assessment Pack modal.
-      // The modal handles all credit scenarios (balance_first, balance_repeat, no_balance).
-      setModalOpen(true);
+      proceedToAssessedStart();
       return;
     }
 
@@ -66,6 +71,26 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
     );
   }
 
+  function proceedToAssessedStart() {
+    // No discipline access from their programme (Spec 20): explain that,
+    // rather than offering codes or a purchase. Checked after the resume
+    // path in handleStart so an attempt started before access was removed
+    // can still be finished.
+    if (!hasAccess) {
+      setNoAccessOpen(true);
+      return;
+    }
+
+    // Otherwise: show the Assessment Pack modal.
+    // The modal handles all credit scenarios (balance_first, balance_repeat, no_balance).
+    setModalOpen(true);
+  }
+
+  function handleRetakeConfirmed() {
+    setRetakeOpen(false);
+    proceedToAssessedStart();
+  }
+
   function handleActivated(_activationId: string) {
     setModalOpen(false);
     router.push(`/simulations/${sim.discipline}/${sim.slug}`);
@@ -73,11 +98,27 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
 
   return (
     <>
-      <div className="bg-white flex flex-col p-8">
+      <div
+        className={
+          completed
+            ? "bg-white flex flex-col p-8 border-l-4 border-l-teal"
+            : "bg-white flex flex-col p-8"
+        }
+      >
         {/* Practice badge — distinction must be legible before Start (Spec 14) */}
         {!isAssessed && (
           <span className="self-start mb-3 text-[10px] font-semibold uppercase tracking-brand-xs px-2.5 py-1 bg-teal/10 text-teal">
             Free Practice
+          </span>
+        )}
+
+        {/* Completed badge — lets candidates spot what they've already done */}
+        {completed && (
+          <span className="self-start mb-3 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-brand-xs px-2.5 py-1 bg-navy text-white">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            Completed · {completed.verdictBand}
           </span>
         )}
 
@@ -101,13 +142,23 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
           </span>
           <button
             onClick={handleStart}
-            disabled={hasAccess === null || checkingResume}
+            disabled={hasAccess === null || checkingResume || attemptLoading}
             className="text-sm font-medium text-teal hover:underline disabled:opacity-40 cursor-pointer"
           >
-            Start Simulation →
+            {completed ? "Retake Simulation →" : "Start Simulation →"}
           </button>
         </div>
       </div>
+
+      {completed && retakeOpen && (
+        <RetakeWarningModal
+          open={retakeOpen}
+          onClose={() => setRetakeOpen(false)}
+          onConfirm={handleRetakeConfirmed}
+          simulationTitle={sim.title}
+          attempt={completed}
+        />
+      )}
 
       {isAssessed && (
         <NoAccessModal

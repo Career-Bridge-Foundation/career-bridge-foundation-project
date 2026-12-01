@@ -16,7 +16,7 @@ interface HeaderProps {
   /** "transparent" fades in as white when scrolled (default).
    *  "solid" is always white with border (e.g. simulation execution page). */
   variant?: "transparent" | "solid";
-  /** When true, nav links are #hash anchors and Apply goes to #simulations. */
+  /** When true, in-page nav links (How It Works) are #hash anchors. */
   homeMode?: boolean;
 }
 
@@ -27,7 +27,7 @@ const NAV_LINKS: {
   /** When true, only shown to logged-in users (auth-only gate, no role check). */
   requiresAuth?: boolean;
 }[] = [
-  { label: "Simulations", href: "/simulations", homeHref: "#simulations" },
+  { label: "Disciplines", href: "/simulations", homeHref: "/simulations" },
   { label: "Portfolio", href: "/portfolio", homeHref: "/portfolio", requiresAuth: true },
   { label: "How It Works", href: "/#how-it-works", homeHref: "#how-it-works" },
   {
@@ -167,7 +167,7 @@ export function Header({
         isSolid ? "bg-white border-b border-border-light" : "bg-transparent",
       )}
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-12 py-4 flex items-center justify-between relative">
+      <div className="max-w-[75rem] mx-auto px-6 py-4 flex items-center justify-between relative">
         {/* Logo */}
         <Link href={resolveHref("/")}>
           <img

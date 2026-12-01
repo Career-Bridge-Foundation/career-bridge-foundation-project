@@ -1,5 +1,5 @@
 import { supabaseServer } from '@/lib/supabase/server';
-import { achievingResult } from '@/lib/portfolio/highestVerdictBand';
+import { latestResult } from '@/lib/portfolio/highestVerdictBand';
 import { getCanonicalPortfolioUrl } from '@/lib/portfolio/canonicalUrl';
 
 // Spec 14 decision 7, mirrored here (defense in depth — the caller should
@@ -140,7 +140,7 @@ export async function buildGenerationInput(sessionId: string): Promise<Generatio
   const bandDistribution: Record<string, number> = {};
   let completedCount = 0;
   for (const results of evalsBySlug.values()) {
-    const best = achievingResult(results);
+    const best = latestResult(results);
     if (!best || !QUALIFYING_BANDS.has(best.verdict_band)) continue;
     completedCount += 1;
     bandDistribution[best.verdict_band] = (bandDistribution[best.verdict_band] ?? 0) + 1;

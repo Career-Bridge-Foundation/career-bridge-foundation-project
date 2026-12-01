@@ -18,37 +18,34 @@ const steps = [
 
 export function HowItWorks() {
   return (
-    <section id="how-it-works" className="bg-white py-28 px-6">
-      <div className="max-w-6xl mx-auto">
-        {/* Section label */}
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-8 h-px bg-teal" />
-          <span className="text-xs font-medium uppercase text-teal tracking-brand-xl">
-            The Process
-          </span>
+    <section id="how-it-works" className="scroll-mt-20 bg-white px-6 py-28 md:py-36">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-14 lg:grid-cols-[0.8fr_1.2fr] lg:gap-24">
+        {/* Heading — sticks while the steps scroll past on desktop */}
+        <div className="lg:sticky lg:top-32 lg:self-start">
+          <span className="home-eyebrow">The Process</span>
+          <h2 className="home-h2 mt-6 text-navy">How it works</h2>
+          <div className="mt-10 hidden h-px w-24 bg-border-light lg:block" />
         </div>
-        <h2 className="text-3xl md:text-4xl font-bold text-navy leading-heading mb-16">
-          How it works
-        </h2>
 
-        {/* Cards — 1px gap acts as divider via bg-border-light parent */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-border-light">
-          {steps.map(({ num, title, desc }) => (
-            <div key={num} className="relative bg-white p-10 flex flex-col">
-              {/* Teal dot accent */}
-              <div className="absolute top-8 right-8 w-2 h-2 rounded-full bg-teal" />
+        {/* Timeline */}
+        <ol className="relative">
+          {/* Vertical rule */}
+          <div aria-hidden="true" className="absolute bottom-6 left-[27px] top-6 w-px bg-border-light" />
 
-              {/* Number */}
-              <span className="text-xs font-semibold uppercase text-teal tracking-brand-xl mb-7">
+          {steps.map(({ num, title, desc }, i) => (
+            <li key={num} className={`relative flex gap-8 ${i < steps.length - 1 ? "pb-14" : ""}`}>
+              <span className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-border-light bg-white text-sm font-bold tracking-[0.04em] text-navy">
                 {num}
               </span>
-
-              <h3 className="text-base font-bold text-navy leading-[1.4] mb-4">{title}</h3>
-
-              <p className="text-sm text-[#666] leading-[1.75] flex-1">{desc}</p>
-            </div>
+              <div className="pt-3">
+                <h3 className="text-xl font-bold leading-snug tracking-[-0.01em] text-navy md:text-2xl">
+                  {title}
+                </h3>
+                <p className="mt-4 max-w-[560px] text-base leading-[1.8] text-[#5b5b5b]">{desc}</p>
+              </div>
+            </li>
           ))}
-        </div>
+        </ol>
       </div>
     </section>
   );

@@ -1,5 +1,5 @@
 import type { PortfolioData } from '@/lib/portfolio/getPortfolioBySlug';
-import { SimulationCard } from '../SimulationCard';
+import { SimulationList } from '../SimulationList';
 
 const NAVY = '#003359';
 const TEAL = '#4DC5D2';
@@ -87,6 +87,7 @@ export function FocusedTemplate({ data }: Props) {
       </header>
 
       {/* ── Credential summary strip ────────────────────────────── */}
+      {profile.display.showStats && (
       <div
         style={{
           display:        'flex',
@@ -99,6 +100,8 @@ export function FocusedTemplate({ data }: Props) {
           animationDelay: '0.22s',
         }}
       >
+        {profile.display.showCertificates && (
+          <>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
           <span
             style={{
@@ -117,6 +120,8 @@ export function FocusedTemplate({ data }: Props) {
         </div>
 
         <div style={{ width: '1px', height: '28px', background: 'rgba(255,255,255,0.15)' }} />
+          </>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
           <span
@@ -153,6 +158,7 @@ export function FocusedTemplate({ data }: Props) {
           </span>
         </div>
       </div>
+      )}
 
       {/* ── Simulation cards — lead section ────────────────────── */}
       {simulations.length > 0 && (
@@ -161,15 +167,11 @@ export function FocusedTemplate({ data }: Props) {
             <SectionLabel>Verified Simulations</SectionLabel>
           </div>
 
-          <div className="flex flex-col" style={{ gap: '10px' }}>
-            {simulations.map((sim, i) => (
-              <SimulationCard
-                key={sim.simulationSlug}
-                sim={sim}
-                animationDelay={0.38 + i * 0.10}
-              />
-            ))}
-          </div>
+          <SimulationList
+            simulations={simulations}
+            layout={profile.display.layout}
+            baseDelay={0.38}
+          />
         </div>
       )}
 

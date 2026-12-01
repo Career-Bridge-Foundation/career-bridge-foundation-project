@@ -309,3 +309,72 @@ body {
   background-color: rgba(255, 255, 255, 0.06);
   color: #ffffff;
 }
+/* ── Home page (redesign) ───────────────────────────────── */
+/* Section eyebrow: short rule + tracked uppercase label */
+.home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-brand-xl);
+  color: var(--color-teal);
+}
+.home-eyebrow::before {
+  content: "";
+  width: 2rem;
+  height: 2px;
+  background: currentColor;
+}
+
+/* Section heading scale — one size for every h2 on the page.
+   Colour is set per heading with a utility (text-navy / text-white). */
+.home-h2 {
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
+/* Buttons */
+.home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 1rem 1.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-brand-xs);
+  transition: background-color 0.18s, color 0.18s, border-color 0.18s, transform 0.18s;
+}
+.home-btn .home-btn-arrow { transition: transform 0.18s; }
+.home-btn:hover .home-btn-arrow { transform: translateX(3px); }
+.home-btn-teal { background: var(--color-teal); color: #fff; }
+.home-btn-teal:hover { background: #0b7c72; }
+.home-btn-ghost-light { border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; }
+.home-btn-ghost-light:hover { border-color: #fff; background: rgba(255, 255, 255, 0.06); }
+.home-btn-navy { background: var(--color-navy); color: #fff; }
+.home-btn-navy:hover { background: #0f1b38; }
+
+/* Discipline tiles */
+.home-tile {
+  transition: background-color 0.18s, color 0.18s;
+}
+.home-tile .home-tile-name { color: var(--color-navy); transition: color 0.18s; }
+.home-tile .home-tile-arrow { color: #bbb; transition: transform 0.18s, color 0.18s; }
+.home-tile:hover { background-color: var(--color-navy); }
+.home-tile:hover .home-tile-name { color: #fff; }
+.home-tile:hover .home-tile-arrow { transform: translate(3px, -3px); color: var(--color-teal); }
+
+/* Gentle entrance for the hero */
+@keyframes home-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.home-rise { animation: home-rise 0.6s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .home-rise { animation: none; }
+}

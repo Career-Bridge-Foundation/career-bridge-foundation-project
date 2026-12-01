@@ -864,7 +864,7 @@ export default function ResultsPage() {
             const [{ data: issuance }, { data: profile }, { data: portfolioProfile }] = await Promise.all([
               supabase
                 .from("credential_issuances")
-                .select("certifier_credential_url, status, issued_at")
+                .select("certifier_credential_url, status, issued_at, session_id")
                 .eq("candidate_user_id", user.id)
                 .eq("simulation_id", simulationId)
                 .maybeSingle(),
@@ -886,7 +886,14 @@ export default function ResultsPage() {
               ?? user.email?.split("@")[0]
               ?? "Candidate";
             setRecipientName(name);
-            if (issuance?.status === "issued" && issuance.certifier_credential_url) {
+            // Only this attempt's credential — after a retake, an older
+            // attempt's results page must not show the newer certificate.
+            const issuanceSessionId = (issuance as { session_id?: string | null } | null)?.session_id ?? null;
+            if (
+              issuance?.status === "issued" &&
+              issuance.certifier_credential_url &&
+              (!issuanceSessionId || issuanceSessionId === sessionId)
+            ) {
               setCredentialUrl(issuance.certifier_credential_url);
               setCredentialState("claimed");
               const rawDate = (issuance as { issued_at?: string }).issued_at;

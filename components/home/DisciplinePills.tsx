@@ -1,56 +1,103 @@
-const DISCIPLINES = [
-  "Product Management",
-  "Project Management",
-  "Cyber Security",
-  "Cloud DevOps",
-  "Customer Service",
-  "Healthcare Assistance",
-  "Data Analytics",
-  "SEO Analysis",
-  "Business Analysis",
-  "Virtual Assistant",
-];
+import Link from "next/link";
+import { disciplines } from "@/lib/disciplines-data";
 
+/**
+ * Home page discipline picker. Each available discipline links straight to
+ * its own simulations page (d.href); coming-soon disciplines link to the
+ * discipline index, where the waitlist lives.
+ */
 export function DisciplinePills() {
+  // Available disciplines first, so the tiles people can act on lead the grid.
+  const ordered = [...disciplines].sort(
+    (a, b) => Number(b.status === "available") - Number(a.status === "available")
+  );
+
   return (
-    <section id="simulations" className="py-28 px-6 bg-grey-bg">
-      <div className="max-w-6xl mx-auto">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-8 h-px bg-teal" />
-          <span className="text-xs font-medium uppercase text-teal tracking-brand-xl">
-            Career Simulation Disciplines
-          </span>
+    <section id="simulations" className="scroll-mt-20 bg-grey-bg px-6 py-28 md:py-36">
+      <div className="mx-auto max-w-6xl">
+        {/* Header row */}
+        <div className="grid grid-cols-1 items-end gap-8 md:grid-cols-[1.2fr_0.8fr] md:gap-16">
+          <div>
+            <span className="home-eyebrow">Career Simulation Disciplines</span>
+            <h2 className="home-h2 mt-6 text-navy">Prove Your Capability</h2>
+          </div>
+          <p className="text-base leading-[1.8] text-[#5b5b5b]">
+            Choose a discipline to see its workplace simulations, built around real industry
+            scenarios and verified by practitioners.
+          </p>
         </div>
 
-        <h2 className="text-3xl md:text-4xl font-bold text-navy leading-heading mb-5">
-          Prove Your Capability
-        </h2>
+        {/* Tiles */}
+        <div className="mt-14 grid grid-cols-1 gap-px border border-border-light bg-border-light sm:grid-cols-2 lg:grid-cols-3">
+          {ordered.map((d, i) => {
+            const href = d.status === "available" && d.href ? d.href : null;
+            const index = String(i + 1).padStart(2, "0");
 
-        <p className="text-sm font-light text-[#555] leading-[1.75] mb-12">
-          Workplace simulations across multiple disciplines, built around real industry scenarios
-          and verified by practitioners.
-        </p>
+            return href ? (
+              <Link
+                key={d.id}
+                href={href}
+                title={`View ${d.name} simulations`}
+                className="home-tile flex min-h-[104px] sm:min-h-[150px] flex-col justify-between bg-white p-7"
+              >
+                <div className="flex items-start justify-between">
+                  <span className="text-xs font-semibold tracking-[0.08em] text-teal">{index}</span>
+                  <svg
+                    className="home-tile-arrow"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="7" y1="17" x2="17" y2="7" />
+                    <polyline points="7 7 17 7 17 17" />
+                  </svg>
+                </div>
+                <span className="home-tile-name text-lg font-bold leading-snug tracking-[-0.01em]">
+                  {d.name}
+                </span>
+              </Link>
+            ) : (
+              <Link
+                key={d.id}
+                href="/simulations"
+                title={`${d.name} — coming soon`}
+                className="flex min-h-[104px] sm:min-h-[150px] flex-col justify-between bg-white/60 p-7 transition-colors hover:bg-white"
+              >
+                <div className="flex items-start justify-between">
+                  <span className="text-xs font-semibold tracking-[0.08em] text-[#bbb]">{index}</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-brand-sm text-[#aaa]">
+                    Coming soon
+                  </span>
+                </div>
+                <span className="text-lg font-bold leading-snug tracking-[-0.01em] text-[#9a9a9a]">
+                  {d.name}
+                </span>
+              </Link>
+            );
+          })}
 
-        {/* Discipline pills */}
-        <div className="flex flex-wrap gap-3 mb-12">
-          {DISCIPLINES.map((discipline) => (
-            <a
-              key={discipline}
-              href="/simulations"
-              className="discipline-pill text-xs font-medium uppercase px-5 py-3 border border-border-light text-navy tracking-brand-sm"
+          {/* CTA tile — fills the grid's last row (10 disciplines: 2 cols → full row, 3 cols → 2 slots) */}
+          <Link
+            href="/simulations"
+            className="group flex min-h-[104px] sm:min-h-[150px] items-end justify-between gap-6 bg-navy p-7 transition-colors hover:bg-[#0f1b38] sm:col-span-2"
+          >
+            <span className="text-lg font-bold leading-snug tracking-[-0.01em] text-white">
+              View All Disciplines
+            </span>
+            <span
+              aria-hidden="true"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-transform group-hover:translate-x-1"
             >
-              {discipline}
-            </a>
-          ))}
+              →
+            </span>
+          </Link>
         </div>
-
-        {/* CTA button */}
-        <a
-          href="/simulations"
-          className="inline-flex items-center px-7 py-3.5 text-sm font-medium text-white bg-navy"
-        >
-          Explore All Simulations →
-        </a>
       </div>
     </section>
   );

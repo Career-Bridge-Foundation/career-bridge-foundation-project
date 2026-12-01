@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient as createSessionClient } from '@/lib/supabase/server';
 import { supabaseServer as adminSupabase } from '@/lib/supabase/server';
-import { achievingResult } from '@/lib/portfolio/highestVerdictBand';
+import { latestResult } from '@/lib/portfolio/highestVerdictBand';
+import { parseDisplaySettings } from '@/lib/portfolio/displaySettings';
 import type { CvScriptRow } from '@/components/cv-scripts/CvLinkedInPanel';
 import { PortfolioEditPageContent } from './PortfolioEditPageContent';
 
@@ -127,7 +128,7 @@ async function loadEditableSimulations(userId: string): Promise<EditableSimulati
   const out: EditableSimulation[] = [];
 
   for (const slug of slugs) {
-    const best = achievingResult(evalsBySlug.get(slug) ?? []);
+    const best = latestResult(evalsBySlug.get(slug) ?? []);
     if (!best) continue;
     const vis = visibilityBySlug.get(slug);
     out.push({
@@ -176,6 +177,15 @@ export default async function PortfolioEditPage() {
     .maybeSingle();
 
   const editableSimulations: EditableSimulation[] = profile ? await loadEditableSimulations(user.id) : [];
+
+  // Separate query: tolerates the display_settings column not existing yet
+  // (migration 20261201_001) by falling back to the defaults.
+  const { data: displayRow, error: displayError } = profile
+    ? await supabase.from('portfolio_profiles').select('display_settings').eq('user_id', user.id).maybeSingle()
+    : { data: null, error: null };
+  const display = parseDisplaySettings(
+    displayError ? null : (displayRow as { display_settings?: unknown } | null)?.display_settings
+  );
   const cvScripts: CvScriptRow[] = profile ? await loadCvScripts(user.id) : [];
 
   if (!profile) {
@@ -297,6 +307,7 @@ export default async function PortfolioEditPage() {
           initial={{
             slug:           profile.slug,
             template:       (profile.template as 'professional' | 'focused') ?? 'professional',
+            display,
             headline:       profile.headline ?? '',
             bio:            profile.bio ?? '',
             location:       profile.location ?? '',

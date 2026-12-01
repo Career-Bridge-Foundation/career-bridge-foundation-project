@@ -19,35 +19,82 @@ const testimonials = [
   },
 ];
 
-export function Testimonials() {
-  return (
-    <section className="bg-white py-28 px-6">
-      <div className="max-w-6xl mx-auto">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-8 h-px bg-teal" />
-          <span className="text-xs font-medium uppercase text-teal tracking-brand-xl">
-            Candidate Stories
-          </span>
-        </div>
-        <h2 className="text-3xl md:text-4xl font-bold text-navy leading-heading mb-16">
-          What candidates say
-        </h2>
+function initials(name: string) {
+  return name
+    .replace(/\./g, "")
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-border-light">
-          {testimonials.map(({ quote, name, role }) => (
-            <div key={name} className="bg-white p-10">
-              <span className="block font-serif text-teal text-[4.5rem] leading-none mb-6">
-                &ldquo;
-              </span>
-              <p className="text-base text-[#444] leading-[1.8]">{quote}</p>
-              <div className="mt-8 pt-8 border-t border-border-light">
-                <span className="block font-bold text-sm text-navy">{name}</span>
-                <span className="block text-xs uppercase text-[#aaa] tracking-brand-sm mt-1">
-                  {role}
-                </span>
-              </div>
+function Attribution({ name, role, dark }: { name: string; role: string; dark?: boolean }) {
+  return (
+    <div className="flex items-center gap-4">
+      <span
+        aria-hidden="true"
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+          dark ? "bg-teal text-white" : "bg-navy/[0.06] text-navy"
+        }`}
+      >
+        {initials(name)}
+      </span>
+      <div>
+        <span className={`block text-sm font-bold ${dark ? "text-white" : "text-navy"}`}>{name}</span>
+        <span className={`mt-0.5 block text-xs uppercase tracking-brand-sm ${dark ? "text-white/50" : "text-[#999]"}`}>
+          {role}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function QuoteMark({ className }: { className: string }) {
+  return (
+    <svg className={className} width="36" height="28" viewBox="0 0 36 28" fill="currentColor" aria-hidden="true">
+      <path d="M0 28V17.2C0 7.6 4.9 1.9 14.6 0l1.6 3.9C10.6 5.6 8 8.8 7.8 13.6H15V28H0Zm20.8 0V17.2C20.8 7.6 25.7 1.9 35.4 0L37 3.9c-5.6 1.7-8.2 4.9-8.4 9.7h7.2V28H20.8Z" />
+    </svg>
+  );
+}
+
+export function Testimonials() {
+  const [featured, ...rest] = testimonials;
+
+  return (
+    <section className="bg-white px-6 py-28 md:py-36">
+      <div className="mx-auto max-w-6xl">
+        <span className="home-eyebrow">Candidate Stories</span>
+        <h2 className="home-h2 mt-6 text-navy">What candidates say</h2>
+
+        <div className="mt-14 grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr]">
+          {/* Featured */}
+          <figure className="flex flex-col justify-between bg-navy p-10 md:p-14">
+            <div>
+              <QuoteMark className="text-teal" />
+              <blockquote className="mt-8 text-xl font-medium leading-[1.6] tracking-[-0.01em] text-white md:text-2xl md:leading-[1.55]">
+                {featured.quote}
+              </blockquote>
             </div>
-          ))}
+            <figcaption className="mt-12 border-t border-white/10 pt-8">
+              <Attribution name={featured.name} role={featured.role} dark />
+            </figcaption>
+          </figure>
+
+          {/* Supporting */}
+          <div className="grid grid-cols-1 gap-6">
+            {rest.map(({ quote, name, role }) => (
+              <figure key={name} className="flex flex-col justify-between border border-border-light bg-white p-8 md:p-10">
+                <div>
+                  <QuoteMark className="h-5 w-auto text-teal/70" />
+                  <blockquote className="mt-5 text-base leading-[1.75] text-[#444]">{quote}</blockquote>
+                </div>
+                <figcaption className="mt-8">
+                  <Attribution name={name} role={role} />
+                </figcaption>
+              </figure>
+            ))}
+          </div>
         </div>
       </div>
     </section>

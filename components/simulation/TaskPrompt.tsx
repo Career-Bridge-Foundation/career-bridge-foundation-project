@@ -62,8 +62,10 @@ export function TaskPrompt({
             {briefExpanded ? briefFull : briefShort}
           </p>
           <button
+            type="button"
             onClick={onToggleBrief}
-            className="mt-3 text-sm font-medium text-teal"
+            aria-expanded={briefExpanded}
+            className="mt-3 text-sm font-medium text-teal cursor-pointer hover:underline"
           >
             {briefExpanded ? "Hide full brief ↑" : "View full brief →"}
           </button>

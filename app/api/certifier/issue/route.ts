@@ -150,15 +150,40 @@ export async function POST(request: NextRequest) {
 
   const simulationId = evalRow.simulation_slug;
 
+  // ── 3b. Retake rule: only the LATEST attempt can hold a credential ──
+  // A retake overrides earlier attempts (see lib/credentials/
+  // revokeSupersededCredential.ts), so an older session's results page must
+  // not be able to claim — or re-claim — a credential.
+  const { data: latestEval } = await admin
+    .from("evaluation_results")
+    .select("session_id")
+    .eq("user_id", user.id)
+    .eq("simulation_slug", simulationId)
+    .order("evaluated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (latestEval && latestEval.session_id !== sessionId) {
+    return Response.json(
+      { error: "This attempt has been replaced by a newer attempt, so it can no longer earn a credential." },
+      { status: 409 }
+    );
+  }
+
   // ── 4. Idempotency check ─────────────────────────────────────
+  // A 'revoked' row (earlier attempt) falls through and is re-issued below.
   const { data: existing } = await admin
     .from("credential_issuances")
-    .select("certifier_credential_url, status")
+    .select("certifier_credential_url, status, session_id")
     .eq("candidate_user_id", user.id)
     .eq("simulation_id", simulationId)
     .maybeSingle();
 
-  if (existing?.status === "issued" && existing.certifier_credential_url) {
+  if (
+    existing?.status === "issued" &&
+    existing.certifier_credential_url &&
+    (!existing.session_id || existing.session_id === sessionId)
+  ) {
     return Response.json({ credentialUrl: existing.certifier_credential_url });
   }
 
@@ -341,6 +366,9 @@ export async function POST(request: NextRequest) {
       certifier_credential_id: certifierCredentialId,
       certifier_credential_url: certifierCredentialUrl,
       status: "issued",
+      session_id: sessionId,
+      issued_at: new Date().toISOString(),
+      revoked_at: null,
     },
     { onConflict: "candidate_user_id,simulation_id" }
   );

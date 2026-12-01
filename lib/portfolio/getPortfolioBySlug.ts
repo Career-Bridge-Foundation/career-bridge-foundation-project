@@ -22,7 +22,8 @@
 
 import { cache } from 'react';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
-import { achievingResult } from './highestVerdictBand';
+import { latestResult } from './highestVerdictBand';
+import { parseDisplaySettings, type PortfolioDisplaySettings } from './displaySettings';
 
 function getAdminSupabase() {
   return createAdminClient(
@@ -63,7 +64,7 @@ export type SimulationOnPortfolio = {
   // null when show_feedback is false
   feedbackText: string | null;
   credentialUrl: string | null;
-  credentialStatus: 'issued' | 'pending' | 'failed' | null;
+  credentialStatus: 'issued' | 'pending' | 'failed' | 'revoked' | null;
   evidence: EvidenceItem[];
   showScores: boolean;
   showFeedback: boolean;
@@ -82,6 +83,7 @@ export type PortfolioData = {
     linkedin_url: string | null;
     external_links: ExternalLink[];
     template: PortfolioTemplate;
+    display: PortfolioDisplaySettings;
   };
   candidate: {
     fullName: string;
@@ -133,6 +135,7 @@ export const getPortfolioBySlug = cache(async (slug: string): Promise<PortfolioD
     { data: visibilityRows },
     { data: sessionRows },
     { data: debriefRows },
+    displayResult,
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -174,7 +177,20 @@ export const getPortfolioBySlug = cache(async (slug: string): Promise<PortfolioD
       .eq('user_id', userId)
       .eq('status', 'approved')
       .eq('is_visible', true),
+
+    // Fetched on its own (not in round 1) so a missing display_settings
+    // column — migration 20261201_001 not yet applied — degrades to the
+    // defaults instead of 404-ing every portfolio.
+    supabase
+      .from('portfolio_profiles')
+      .select('display_settings')
+      .eq('user_id', userId)
+      .maybeSingle(),
   ]);
+
+  const display = parseDisplaySettings(
+    displayResult.error ? null : (displayResult.data as { display_settings?: unknown } | null)?.display_settings
+  );
 
   // ── Build lookup maps ─────────────────────────────────────────────
   const credentialMap = new Map<string, { url: string | null; status: string }>();
@@ -245,16 +261,17 @@ export const getPortfolioBySlug = cache(async (slug: string): Promise<PortfolioD
   for (const [simSlug, results] of resultsBySlug) {
     // Spec defaults: show_on_portfolio=true, show_scores=true, show_feedback=false
     const vis = visibilityMap.get(simSlug);
+    // Portfolio-wide section switches (display) override the per-simulation ones.
     const showOnPortfolio = vis?.showOnPortfolio ?? true;
-    const showScores      = vis?.showScores      ?? true;
-    const showFeedback    = vis?.showFeedback     ?? false;
+    const showScores      = display.showResults && (vis?.showScores ?? true);
+    const showFeedback    = display.showResults && (vis?.showFeedback ?? false);
 
     if (!showOnPortfolio) continue;
 
-    const best = achievingResult(results ?? []);
+    const best = latestResult(results ?? []);
     if (!best) continue;
 
-    const credential = credentialMap.get(simSlug) ?? null;
+    const credential = display.showCertificates ? (credentialMap.get(simSlug) ?? null) : null;
 
     simulations.push({
       simulationSlug: simSlug,
@@ -266,10 +283,10 @@ export const getPortfolioBySlug = cache(async (slug: string): Promise<PortfolioD
       feedbackText:   showFeedback ? (best.feedback_text ?? null) : null,
       credentialUrl:  credential?.url ?? null,
       credentialStatus: (credential?.status as SimulationOnPortfolio['credentialStatus']) ?? null,
-      evidence:       evidenceMap.get(simSlug) ?? [],
+      evidence:       display.showWork ? (evidenceMap.get(simSlug) ?? []) : [],
       showScores,
       showFeedback,
-      debrief:        debriefMap.get(simSlug) ?? null,
+      debrief:        display.showThoughtProcess ? (debriefMap.get(simSlug) ?? null) : null,
     });
   }
 
@@ -289,6 +306,7 @@ export const getPortfolioBySlug = cache(async (slug: string): Promise<PortfolioD
       linkedin_url:   profileRow.linkedin_url   ?? null,
       external_links: (profileRow.external_links as ExternalLink[]) ?? [],
       template:       (profileRow.template as PortfolioTemplate) ?? 'professional',
+      display,
     },
     candidate: {
       fullName: (profilesRow as { full_name?: string } | null)?.full_name ?? 'Candidate',

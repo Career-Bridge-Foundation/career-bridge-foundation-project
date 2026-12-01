@@ -4,6 +4,25 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { VerdictChip } from '../[slug]/VerdictChip';
 import { CvLinkedInPanel, type CvScriptRow } from '@/components/cv-scripts/CvLinkedInPanel';
+import {
+  DEFAULT_DISPLAY_SETTINGS,
+  type PortfolioDisplaySettings,
+  type PortfolioLayout,
+} from '@/lib/portfolio/displaySettings';
+
+const LAYOUT_OPTIONS: { value: PortfolioLayout; label: string; description: string }[] = [
+  { value: 'list',    label: 'List',    description: 'Full-width cards, one per row' },
+  { value: 'grid',    label: 'Grid',    description: 'Two cards side by side' },
+  { value: 'compact', label: 'Compact', description: 'Slim rows, no expandable details' },
+];
+
+const SECTION_OPTIONS: { key: Exclude<keyof PortfolioDisplaySettings, 'layout'>; label: string; hint: string }[] = [
+  { key: 'showResults',        label: 'Results',         hint: 'Verdict bands, scores and feedback' },
+  { key: 'showCertificates',   label: 'Certificates',    hint: 'Links to your verified credentials' },
+  { key: 'showThoughtProcess', label: 'Thought process', hint: 'Your approved debrief reflections' },
+  { key: 'showWork',           label: 'Work',            hint: 'Evidence you uploaded or linked' },
+  { key: 'showStats',          label: 'Summary stats',   hint: 'Simulation, credential and discipline counts' },
+];
 
 const NAVY = '#003359';
 const TEAL = '#4DC5D2';
@@ -94,6 +113,7 @@ type Props = {
     external_links: ExternalLink[];
     simulations:    EditableSimulation[];
     template:       PortfolioTemplate;
+    display:        PortfolioDisplaySettings;
     slug:           string;
     cvScripts:        CvScriptRow[];
     simulationTitles: Record<string, string>;
@@ -140,6 +160,9 @@ export function PortfolioEditPageContent({ initial }: Props) {
   const router = useRouter();
 
   const [template,    setTemplate]    = useState<PortfolioTemplate>(initial.template);
+  const [display,     setDisplay]     = useState<PortfolioDisplaySettings>(initial.display);
+  const isDefaultDisplay = (Object.keys(DEFAULT_DISPLAY_SETTINGS) as (keyof PortfolioDisplaySettings)[])
+    .every((k) => display[k] === DEFAULT_DISPLAY_SETTINGS[k]);
   const [headline,    setHeadline]    = useState(initial.headline);
   const [bio,         setBio]         = useState(initial.bio);
   const [location,    setLocation]    = useState(initial.location);
@@ -239,6 +262,7 @@ export function PortfolioEditPageContent({ initial }: Props) {
           location:       location.trim()    || null,
           linkedin_url:   linkedinUrl.trim() || null,
           external_links: cleaned,
+          display_settings: display,
           simulation_visibility: simulations.map((s) => ({
             simulation_id: s.simulationSlug,
             show_on_portfolio: s.showOnPortfolio,
@@ -284,6 +308,7 @@ export function PortfolioEditPageContent({ initial }: Props) {
           location:       location.trim()    || null,
           linkedin_url:   linkedinUrl.trim() || null,
           external_links: cleaned,
+          display_settings: display,
           simulation_visibility: simulations.map((s) => ({
             simulation_id:     s.simulationSlug,
             show_on_portfolio: s.showOnPortfolio,
@@ -328,7 +353,7 @@ export function PortfolioEditPageContent({ initial }: Props) {
 
       {/* ── Portfolio Layout ─────────────────────────────────── */}
       <div>
-        <div style={labelStyle}>Portfolio Layout</div>
+        <div style={labelStyle}>Portfolio Style</div>
         <p
           style={{
             fontSize:     '12px',
@@ -396,6 +421,80 @@ export function PortfolioEditPageContent({ initial }: Props) {
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* ── Display: simulation layout + what's shown ─────────── */}
+      <div>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12px' }}>
+          <div style={labelStyle}>Simulation Layout</div>
+          <button
+            type="button"
+            onClick={() => setDisplay({ ...DEFAULT_DISPLAY_SETTINGS })}
+            disabled={isDefaultDisplay}
+            style={{
+              fontSize:      '11px',
+              fontWeight:    600,
+              color:         isDefaultDisplay ? '#bbb' : TEAL,
+              background:    'none',
+              border:        'none',
+              padding:       0,
+              cursor:        isDefaultDisplay ? 'default' : 'pointer',
+              fontFamily:    'inherit',
+              letterSpacing: '0.06em',
+            }}
+          >
+            {isDefaultDisplay ? 'Using default layout' : 'Reset to default'}
+          </button>
+        </div>
+        <p style={{ fontSize: '12px', color: '#888', marginBottom: '16px', lineHeight: 1.5 }}>
+          How your simulations are arranged on your portfolio.
+        </p>
+        <div role="radiogroup" aria-label="Simulation layout" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '24px' }}>
+          {LAYOUT_OPTIONS.map((opt) => {
+            const selected = display.layout === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setDisplay((d) => ({ ...d, layout: opt.value }))}
+                style={{
+                  flex:       '1 1 140px',
+                  textAlign:  'left',
+                  border:     `2px solid ${selected ? NAVY : '#D5DCE8'}`,
+                  background: selected ? '#EEF3F8' : '#fff',
+                  padding:    '12px 14px',
+                  cursor:     'pointer',
+                  fontFamily: 'inherit',
+                  transition: 'border-color 0.15s ease, background 0.15s ease',
+                }}
+              >
+                <div style={{ fontSize: '13px', fontWeight: 700, color: NAVY, marginBottom: '3px' }}>
+                  {selected ? '✓ ' : ''}{opt.label}
+                </div>
+                <div style={{ fontSize: '11px', color: '#666', lineHeight: 1.4 }}>{opt.description}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={labelStyle}>Show on My Portfolio</div>
+        <p style={{ fontSize: '12px', color: '#888', marginBottom: '14px', lineHeight: 1.5 }}>
+          Switching a section off hides it for every simulation, whatever the per-simulation settings below say.
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', border: '1px solid #E5E9F0', background: '#fff', padding: '16px' }}>
+          {SECTION_OPTIONS.map((opt) => (
+            <div key={opt.key}>
+              <ToggleRow
+                label={opt.label}
+                checked={display[opt.key]}
+                onToggle={() => setDisplay((d) => ({ ...d, [opt.key]: !d[opt.key] }))}
+              />
+              <p style={{ fontSize: '11px', color: '#999', marginTop: '2px' }}>{opt.hint}</p>
+            </div>
+          ))}
         </div>
       </div>
 
