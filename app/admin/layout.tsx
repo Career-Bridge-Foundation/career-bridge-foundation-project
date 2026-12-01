@@ -5,7 +5,7 @@ import { Toaster } from '@/components/ui'
 import { CommandPaletteProvider } from './_command-palette-provider'
 import { getCurrentUserRole } from '@/lib/auth/permissions'
 
-export const metadata = { title: 'Admin — Evidentize' }
+export const metadata = { title: 'Admin' }
 export const dynamic = 'force-dynamic'
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

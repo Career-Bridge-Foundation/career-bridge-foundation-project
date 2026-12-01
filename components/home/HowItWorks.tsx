@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const steps = [
   {
     num: "01",
@@ -25,6 +27,13 @@ export function HowItWorks() {
           <span className="home-eyebrow">The Process</span>
           <h2 className="home-h2 mt-6 text-navy">How it works</h2>
           <div className="mt-10 hidden h-px w-24 bg-border-light lg:block" />
+          <Link
+            href="/how-it-works"
+            className="group mt-8 inline-flex items-center gap-2 text-sm font-semibold text-teal"
+          >
+            Read the full guide
+            <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+          </Link>
         </div>
 
         {/* Timeline */}

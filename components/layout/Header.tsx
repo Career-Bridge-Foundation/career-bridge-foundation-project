@@ -16,7 +16,7 @@ interface HeaderProps {
   /** "transparent" fades in as white when scrolled (default).
    *  "solid" is always white with border (e.g. simulation execution page). */
   variant?: "transparent" | "solid";
-  /** When true, in-page nav links (How It Works) are #hash anchors. */
+  /** Home page variant. Every nav link is a real route, so this no longer changes hrefs. */
   homeMode?: boolean;
 }
 
@@ -29,7 +29,7 @@ const NAV_LINKS: {
 }[] = [
   { label: "Disciplines", href: "/simulations", homeHref: "/simulations" },
   { label: "Portfolio", href: "/portfolio", homeHref: "/portfolio", requiresAuth: true },
-  { label: "How It Works", href: "/#how-it-works", homeHref: "#how-it-works" },
+  { label: "How It Works", href: "/how-it-works", homeHref: "/how-it-works" },
   {
     label: "About",
     href: "https://evidentize.io",

@@ -1,14 +1,22 @@
 import { ImageResponse } from 'next/og';
 import { loadGoogleFont } from '@/lib/og/loadGoogleFont';
 import { NAVY } from '@/constants/colors';
+import { TAGLINE, getBrandIdentity } from '@/lib/partners/metadata';
 
-export const alt = 'Evidentize';
+// Generic alt: this export is static, while the image itself is per-brand.
+export const alt = 'Practice into proof. Proof into portfolio.';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? 'Evidentize';
-
+/**
+ * Site share image, partner-aware: on a partner subdomain it shows the
+ * partner's name on their primary colour. The root layout points og:image at
+ * the request's own host on partner subdomains, so crawlers fetch this route
+ * with the partner headers set.
+ */
 export default async function OgImage() {
+  const brand = await getBrandIdentity();
+  const base = brand.primaryColor ?? NAVY;
   const [fraunces, inter] = await Promise.all([
     loadGoogleFont('Fraunces', 700),
     loadGoogleFont('Inter', 400),
@@ -34,7 +42,9 @@ export default async function OgImage() {
           justifyContent: 'center',
           gap: 20,
           padding: '64px 72px',
-          background: `linear-gradient(150deg, #22345c 0%, ${NAVY} 45%, #0d1730 100%)`,
+          background: brand.primaryColor
+            ? base
+            : `linear-gradient(150deg, #22345c 0%, ${NAVY} 45%, #0d1730 100%)`,
         }}
       >
         <div
@@ -48,7 +58,7 @@ export default async function OgImage() {
             letterSpacing: '-0.01em',
           }}
         >
-          {APP_NAME}
+          {brand.name}
         </div>
         <div
           style={{
@@ -61,7 +71,7 @@ export default async function OgImage() {
             lineHeight: 1.4,
           }}
         >
-          Practice into proof. Proof into portfolio.
+          {TAGLINE}
         </div>
       </div>
     ),
