@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { createClient, supabaseServer } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 import { sanitizeNextPath } from '@/lib/auth/sanitizeNextPath'
-
-function isProfileIncomplete(fullName: string | null | undefined): boolean {
-  if (!fullName) return true
-  const t = fullName.trim()
-  return t === '' || t === 'Career Bridge Candidate'
-}
+import { roleLandingPath } from '@/lib/auth/roleLanding'
+import {
+  RECOVERY_COOKIE,
+  UPDATE_PASSWORD_PATH,
+  recoveryCookieOptions,
+  updatePasswordPath,
+} from '@/lib/auth/passwordRecovery'
 
 function getOrigin(request: NextRequest): string {
   const forwardedHost = request.headers.get('x-forwarded-host')
@@ -24,37 +25,23 @@ async function roleBasedRedirect(
 ): Promise<string> {
   // If the caller supplied a real destination, honour it
   if (explicitNext !== '/') return `${origin}${explicitNext}`
+  return `${origin}${await roleLandingPath(userId)}`
+}
 
-  // Service-role read: this runs immediately after exchangeCodeForSession/
-  // verifyOtp in the same request, and a per-request cookie client can hit an
-  // RLS/session-propagation timing gap right at that boundary. Role lookup is
-  // a plain read keyed by the already-verified userId, so there's no reason
-  // to route it through the user's own (just-minted) session at all.
-  const { data: roleRow } = await supabaseServer
-    .from('user_roles')
-    .select('role')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  const role = roleRow?.role ?? 'candidate'
-  if (role === 'reviewer') return `${origin}/reviewer`
-  if (role === 'partner') return `${origin}/partner`
-  if (role === 'mentor') return `${origin}/mentor`
-  if (role === 'admin' || role === 'super_admin' || role === 'content_developer') {
-    return `${origin}/admin`
-  }
-
-  // Candidates: send incomplete profiles to onboarding before the dashboard
-  const { data: profile } = await supabaseServer
-    .from('profiles')
-    .select('full_name')
-    .eq('id', userId)
-    .maybeSingle()
-  if (isProfileIncomplete(profile?.full_name)) {
-    return `${origin}/account/profile?onboarding=1`
-  }
-
-  return `${origin}/`
+/**
+ * A password-recovery sign-in must end on /auth/update-password, never on the
+ * normal landing page — otherwise the user is signed in but never asked for a
+ * new password. Recovery is recognised two ways:
+ *   - token_hash links (our Send Email hook): type === 'recovery'
+ *   - PKCE ?code= links (Supabase's default email, if the hook is off): the
+ *     reset form puts /auth/update-password in `next`, since the code exchange
+ *     itself doesn't say what kind of link it was.
+ */
+function recoveryRedirect(origin: string, next: string): NextResponse {
+  const path = next.startsWith(UPDATE_PASSWORD_PATH) ? next : updatePasswordPath(next)
+  const res = NextResponse.redirect(`${origin}${path}`)
+  res.cookies.set(RECOVERY_COOKIE, '1', recoveryCookieOptions())
+  return res
 }
 
 export async function GET(request: NextRequest) {
@@ -64,12 +51,14 @@ export async function GET(request: NextRequest) {
   const token_hash = searchParams.get('token_hash')
   const type       = searchParams.get('type') as 'email' | 'recovery' | 'signup' | 'magiclink' | 'email_change' | null
   const next       = sanitizeNextPath(searchParams.get('next'))
+  const isRecovery = type === 'recovery' || next.startsWith(UPDATE_PASSWORD_PATH)
 
   const supabase = await createClient()
 
   if (code) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error && data.user) {
+      if (isRecovery) return recoveryRedirect(origin, next)
       const dest = await roleBasedRedirect(data.user.id, origin, next)
       return NextResponse.redirect(dest)
     }
@@ -80,6 +69,7 @@ export async function GET(request: NextRequest) {
   if (token_hash && type) {
     const { data, error } = await supabase.auth.verifyOtp({ token_hash, type })
     if (!error && data.user) {
+      if (isRecovery) return recoveryRedirect(origin, next)
       const dest = await roleBasedRedirect(data.user.id, origin, next)
       return NextResponse.redirect(dest)
     }

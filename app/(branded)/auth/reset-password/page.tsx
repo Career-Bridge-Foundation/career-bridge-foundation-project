@@ -8,11 +8,15 @@ import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { useBranding } from '@/components/branding/BrandingProvider'
 import { createClient } from '@/lib/supabase/client'
+import { sanitizeNextPath } from '@/lib/auth/sanitizeNextPath'
+import { updatePasswordPath } from '@/lib/auth/passwordRecovery'
 
 function ResetPasswordForm() {
   const branding = useBranding()
   const searchParams = useSearchParams()
   const nextParam = searchParams.get('next')
+  // Set by /auth/update-password when the reset session has expired or the link was already used.
+  const linkExpired = searchParams.get('expired') === '1'
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -24,9 +28,12 @@ function ResetPasswordForm() {
     e.preventDefault()
     setLoading(true)
     setError(null)
-    const callbackUrl = nextParam
-      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextParam)}`
-      : `${window.location.origin}/auth/callback`
+    // Land on /auth/update-password after the link is verified (carrying the
+    // original destination through), so the user actually chooses a new
+    // password. /auth/callback also recognises type=recovery links directly,
+    // so this still works if Supabase falls back to site_url.
+    const afterVerify = updatePasswordPath(sanitizeNextPath(nextParam))
+    const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(afterVerify)}`
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: callbackUrl,
     })
@@ -78,6 +85,12 @@ function ResetPasswordForm() {
                 <p className="text-sm text-center text-gray-500 mb-8">
                   Enter your email and we&apos;ll send you a reset link
                 </p>
+
+                {linkExpired && !error && (
+                  <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-3 mb-6">
+                    That reset link has expired or was already used. Enter your email to get a new one.
+                  </div>
+                )}
 
                 {error && (
                   <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3 mb-6">
