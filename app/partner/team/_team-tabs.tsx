@@ -6,6 +6,8 @@ import { MentorsPanel } from './_mentors-panel'
 import { MentorForm } from './_mentor-form'
 import { InvitesPanel } from './_invites-panel'
 import { InviteForm } from './_invite-form'
+import { SubadminsPanel } from './_subadmins-panel'
+import type { PartnerSubadmin } from '@/lib/partners/teamMembers'
 
 type RosterOption = { userId: string; fullName: string | null; email: string | null }
 type Tab = 'mentors' | 'subadmins'
@@ -15,11 +17,15 @@ export function TeamTabs({
   roster,
   availableDisciplines,
   invites,
+  subadmins,
+  currentUserId,
 }: {
   mentors: PartnerMentor[]
   roster: RosterOption[]
   availableDisciplines: string[]
   invites: PartnerInvite[]
+  subadmins: PartnerSubadmin[]
+  currentUserId: string
 }) {
   const [tab, setTab] = useState<Tab>('mentors')
 
@@ -37,7 +43,7 @@ export function TeamTabs({
           Mentors{mentors.length ? ` (${mentors.length})` : ''}
         </button>
         <button type="button" onClick={() => setTab('subadmins')} className={tabCls('subadmins')}>
-          Sub-admins{invites.length ? ` (${invites.length})` : ''}
+          Sub-admins{subadmins.length ? ` (${subadmins.length})` : ''}
         </button>
       </div>
 
@@ -61,15 +67,20 @@ export function TeamTabs({
         </div>
       ) : (
         <div className="space-y-8">
-          {invites.length === 0 ? (
+          <SubadminsPanel subadmins={subadmins} currentUserId={currentUserId} />
+          {subadmins.length <= 1 && invites.length === 0 && (
             <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
-              <h2 className="text-base font-semibold text-slate-900">No sub-admins yet</h2>
+              <h2 className="text-base font-semibold text-slate-900">No other sub-admins yet</h2>
               <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
                 Invite a colleague by email to co-manage your organisation.
               </p>
             </div>
-          ) : (
-            <InvitesPanel invites={invites} />
+          )}
+          {invites.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-slate-900">Invites</h2>
+              <InvitesPanel invites={invites} />
+            </div>
           )}
           <InviteForm />
         </div>

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { PartnerMentor } from '@/lib/partners/mentorRoster'
+import { RemoveMemberButton } from './_remove-member-button'
 
 type RosterOption = { userId: string; fullName: string | null; email: string | null }
 
@@ -79,18 +80,21 @@ export function MentorsPanel({
         const assignable = roster.filter((r) => !assignedIds.has(r.userId))
         return (
           <div key={m.userId} className="rounded-lg border border-slate-200 bg-white p-5">
-            <div className="mb-4">
-              <p className="text-base font-semibold text-slate-900">{m.email ?? m.userId}</p>
-              {m.grantedAt && (
-                <p className="text-xs text-slate-500">
-                  Mentor since{' '}
-                  {new Date(m.grantedAt).toLocaleDateString('en-GB', {
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric',
-                  })}
-                </p>
-              )}
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-base font-semibold text-slate-900">{m.email ?? m.userId}</p>
+                {m.grantedAt && (
+                  <p className="text-xs text-slate-500">
+                    Mentor since{' '}
+                    {new Date(m.grantedAt).toLocaleDateString('en-GB', {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric',
+                    })}
+                  </p>
+                )}
+              </div>
+              <RemoveMemberButton userId={m.userId} label={m.email ?? 'this mentor'} kind="mentor" />
             </div>
 
             {/* Disciplines */}

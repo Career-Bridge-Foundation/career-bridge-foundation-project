@@ -8,6 +8,7 @@ import { NoAccessModal } from "@/components/simulation/NoAccessModal";
 import { RetakeWarningModal } from "@/components/simulation/RetakeWarningModal";
 import { hasIncompleteActivation } from "@/lib/access-control";
 import { useMyAttempt } from "@/hooks/useMyAttempts";
+import { resultVerdictColor } from "@/lib/result-verdict-colors";
 
 interface SimulationCardProps {
   simulation: Simulation;
@@ -27,6 +28,8 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
   // stored separately and never produce evaluation_results rows.
   const { attempt, loading: attemptLoading } = useMyAttempt(sim.slug);
   const completed = isAssessed ? attempt : null;
+  // Same colour the results page uses for this grade.
+  const verdictColor = completed ? resultVerdictColor(completed.verdictBand) : null;
 
   async function handleStart() {
     if (hasAccess === null || checkingResume) return; // still loading access state
@@ -99,11 +102,8 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
   return (
     <>
       <div
-        className={
-          completed
-            ? "bg-white flex flex-col p-8 border-l-4 border-l-teal"
-            : "bg-white flex flex-col p-8"
-        }
+        className={completed ? "bg-white flex flex-col p-8 border-l-4" : "bg-white flex flex-col p-8"}
+        style={verdictColor ? { borderLeftColor: verdictColor } : undefined}
       >
         {/* Practice badge — distinction must be legible before Start (Spec 14) */}
         {!isAssessed && (
@@ -114,7 +114,10 @@ export function SimulationCard({ simulation: sim, hasAccess }: SimulationCardPro
 
         {/* Completed badge — lets candidates spot what they've already done */}
         {completed && (
-          <span className="self-start mb-3 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-brand-xs px-2.5 py-1 bg-navy text-white">
+          <span
+            className="self-start mb-3 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-brand-xs px-2.5 py-1 text-white"
+            style={{ backgroundColor: verdictColor ?? undefined }}
+          >
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <polyline points="20 6 9 17 4 12" />
             </svg>

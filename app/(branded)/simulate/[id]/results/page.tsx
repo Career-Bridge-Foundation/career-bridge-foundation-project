@@ -17,6 +17,7 @@ import { claimCredential } from "@/lib/certifier";
 import { createClient } from "@/lib/supabase/client";
 import { DebriefCard } from "@/components/debrief/DebriefCard";
 import { DebriefModal } from "@/components/debrief/DebriefModal";
+import { RESULT_VERDICT_COLORS } from "@/lib/result-verdict-colors";
 
 // ── Constants ─────────────────────────────────────────────────────
 
@@ -26,12 +27,14 @@ const BORDER = "#D5DCE8";
 
 // ── Verdict bands ─────────────────────────────────────────────────
 
+// Colours live in lib/result-verdict-colors.ts so other candidate surfaces
+// (e.g. completed simulation cards) stay in step with this page.
 const BANDS = [
-  { label: "Did Not Pass", color: "#EF4444" },
-  { label: "Borderline",   color: "#F59E0B" },
-  { label: "Pass",         color: "#3B82F6" },
-  { label: "Merit",        color: "#10B981" },
-  { label: "Distinction",  color: "#003359" },
+  { label: "Did Not Pass", color: RESULT_VERDICT_COLORS["Did Not Pass"] },
+  { label: "Borderline",   color: RESULT_VERDICT_COLORS.Borderline },
+  { label: "Pass",         color: RESULT_VERDICT_COLORS.Pass },
+  { label: "Merit",        color: RESULT_VERDICT_COLORS.Merit },
+  { label: "Distinction",  color: RESULT_VERDICT_COLORS.Distinction },
 ] as const;
 
 function verdictBandIndex(verdict: EvaluationResult["verdict"]): number {
