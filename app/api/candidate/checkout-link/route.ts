@@ -147,8 +147,14 @@ export async function POST(request: NextRequest) {
       ...(cohort_id ? { cohort_id } : {}),
     })
 
+    // Prices are created in USD. Adaptive Pricing lets Stripe Checkout show
+    // and charge the buyer's local currency (by their location), converted
+    // from the USD price. Set here so it doesn't depend on the Dashboard
+    // toggle. No `currency` is passed: doing so would override it. The pricing
+    // TIER still comes only from the stored country (resolvePackPrice above).
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
+      adaptive_pricing: { enabled: true },
       line_items: [{ price: resolved.stripePriceId, quantity: 1 }],
       client_reference_id: candidateId,
       metadata: { partner_id: partnerId, pack, pricing_region: region, candidate_id: candidateId },

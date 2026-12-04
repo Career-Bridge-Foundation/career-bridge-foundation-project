@@ -44,32 +44,58 @@ export async function POST(
     return NextResponse.json({ error: 'Webhook signature verification failed' }, { status: 400 })
   }
 
-  if (event.type !== 'checkout.session.completed') {
+  // checkout.session.completed fires for every finished Checkout, paid or
+  // not. Delayed payment methods (e.g. bank debits) complete with
+  // payment_status 'unpaid' and later send async_payment_succeeded or
+  // async_payment_failed. Credits are minted only once the money is in.
+  if (event.type === 'checkout.session.async_payment_failed') {
+    const failed = event.data.object as Stripe.Checkout.Session
+    console.warn(`[webhooks/stripe] async payment failed — session ${failed.id}, candidate ${failed.client_reference_id ?? 'unknown'}`)
+    return NextResponse.json({ received: true })
+  }
+  if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') {
     return NextResponse.json({ received: true })
   }
 
   const session = event.data.object as Stripe.Checkout.Session
+
+  // Partner ownership check — must run before anything is written. Every
+  // webhook endpoint on a Stripe account receives every event, and each
+  // endpoint's signature verifies against its own secret, so a valid
+  // signature does NOT prove the session belongs to the partner in the URL.
+  // The partner_id stamped on the session at checkout is authoritative;
+  // events for another partner (or with no partner) are acknowledged and
+  // ignored so that partner's own endpoint processes them.
+  const metadataPartnerId = session.metadata?.partner_id
+  if (metadataPartnerId !== partnerId) {
+    console.log(`[webhooks/stripe] ignoring event ${event.id} for partner ${metadataPartnerId ?? 'none'} on endpoint for ${partnerId} — session ${session.id}`)
+    return NextResponse.json({ received: true, ignored: 'different partner' })
+  }
+
+  if (session.payment_status !== 'paid') {
+    // 'unpaid' = delayed payment still pending; async_payment_succeeded
+    // will arrive when it clears. 'no_payment_required' never happens for
+    // a priced pack, so it is logged and not minted.
+    console.log(`[webhooks/stripe] session ${session.id} payment_status=${session.payment_status} — not minting yet`)
+    return NextResponse.json({ received: true, note: `payment_status ${session.payment_status}` })
+  }
 
   // Identity via client_reference_id ONLY — never match on email. Candidates
   // commonly pay with a different email from their account (Spec 16 §
   // "Webhook handler — security-critical").
   const candidateId = session.client_reference_id
   if (!candidateId) {
-    console.error(`[webhooks/stripe] checkout.session.completed with no client_reference_id — session ${session.id}`)
+    console.error(`[webhooks/stripe] ${event.type} with no client_reference_id — session ${session.id}`)
     // 200 so Stripe doesn't retry an event that will never gain an ID; flagged for manual reconciliation.
     return NextResponse.json({ received: true, warning: 'no client_reference_id' })
   }
 
   const pack = session.metadata?.pack as Pack | undefined
   const checkoutRegion = session.metadata?.pricing_region as PricingRegion | undefined
-  const metadataPartnerId = session.metadata?.partner_id
 
   if (!pack || !(pack in PACKS) || !checkoutRegion) {
-    console.error(`[webhooks/stripe] checkout.session.completed missing pack/region metadata — session ${session.id}`)
+    console.error(`[webhooks/stripe] ${event.type} missing pack/region metadata — session ${session.id}`)
     return NextResponse.json({ received: true, warning: 'missing pack/region metadata' })
-  }
-  if (metadataPartnerId && metadataPartnerId !== partnerId) {
-    console.error(`[webhooks/stripe] partner mismatch — URL ${partnerId}, metadata ${metadataPartnerId}, session ${session.id}`)
   }
 
   // Region cross-check: compare the region priced at checkout time against
@@ -150,7 +176,7 @@ export async function POST(
         stripe_event_id: event.id,
         stripe_session_id: session.id,
         stripe_payment_intent_id: typeof session.payment_intent === 'string' ? session.payment_intent : null,
-        presentment_currency: session.currency ?? 'gbp',
+        presentment_currency: session.currency ?? 'usd',
         gross_amount: session.amount_total ?? 0,
         settlement_currency: settlementCurrency,
         settlement_amount: settlementAmount,
@@ -239,7 +265,7 @@ export async function POST(
       country: portfolio?.country ?? null,
       region_mismatch: regionMismatch,
       gross_amount: session.amount_total ?? 0,
-      currency: session.currency ?? 'gbp',
+      currency: session.currency ?? 'usd',
       stripe_fee: stripeFee,
       fx_cost: fxCost,
       net_received: netReceived,

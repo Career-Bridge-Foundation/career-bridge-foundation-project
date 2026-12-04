@@ -1,7 +1,7 @@
 'use client'
 import React, { useState } from 'react'
 import { COUNTRIES } from '@/lib/countries'
-import { getPricingRegion, getPresentmentCurrency } from '@/lib/entitlement/pricingRegion'
+import { getPricingRegion } from '@/lib/entitlement/pricingRegion'
 import { FOUNDING_COHORT_PER_CREDIT, PRICING_REGION_LABEL } from '@/lib/entitlement/foundingCohortPricing'
 import type { Discipline } from '@/types'
 
@@ -33,10 +33,9 @@ export function MintForm({
   const pricingPreview = country
     ? (() => {
         const region = getPricingRegion(country)
-        const currency = getPresentmentCurrency(country)
         const perCredit = FOUNDING_COHORT_PER_CREDIT[region]
         const countryName = COUNTRIES.find((c) => c.code === country)?.name ?? country
-        return `${countryName} — ${PRICING_REGION_LABEL[region]} pricing, $${perCredit.toFixed(2)} per credit, shown in ${currency}.`
+        return `${countryName} — ${PRICING_REGION_LABEL[region]} pricing, $${perCredit.toFixed(2)} per credit (USD). Checkout converts to the candidate's local currency.`
       })()
     : null
 
