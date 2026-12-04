@@ -44,9 +44,19 @@ const ACTIVATE_ERROR_MESSAGES: Record<string, string> = {
   simulation_not_found:  'Simulation not found.',
 }
 
+// Stripe sends amounts in the currency's smallest unit, except for these
+// zero-decimal currencies, where the amount is already whole units (e.g. RWF
+// 20000 means RWF 20,000). https://docs.stripe.com/currencies#zero-decimal
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG',
+  'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+])
+
 function formatPackPrice(amount: number | null, currency: string): string {
   if (amount == null) return ''
-  return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency.toUpperCase() }).format(amount / 100)
+  const code = currency.toUpperCase()
+  const major = ZERO_DECIMAL_CURRENCIES.has(code) ? amount : amount / 100
+  return new Intl.NumberFormat('en-GB', { style: 'currency', currency: code }).format(major)
 }
 
 export interface AssessmentPackModalProps {

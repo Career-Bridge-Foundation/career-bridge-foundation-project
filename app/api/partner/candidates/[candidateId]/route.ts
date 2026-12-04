@@ -49,6 +49,24 @@ export async function PATCH(
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
+  // Country locks at first purchase (Country Capture amendment —
+  // "super-admin only thereafter"). Same rule as the /country route; without
+  // it this route was a way round the lock.
+  const { data: profile } = await supabaseServer
+    .from('portfolio_profiles')
+    .select('country_locked_at')
+    .eq('id', candidateId)
+    .maybeSingle()
+  if (!profile) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+  if (profile.country_locked_at) {
+    return NextResponse.json(
+      { error: 'country is locked after first purchase — contact Evidentize to change it', code: 'country_locked' },
+      { status: 403 },
+    )
+  }
+
   const { error } = await supabaseServer
     .from('portfolio_profiles')
     .update({ country })
