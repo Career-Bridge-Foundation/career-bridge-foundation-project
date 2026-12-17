@@ -10,7 +10,8 @@ export const runtime = 'nodejs'
  * GET/PUT /api/admin/partners/[partnerId]/disciplines — Spec 20.
  *
  * The discipline RANGE a partner may grant (partner_disciplines). An empty
- * range means UNRESTRICTED — every grantable discipline.
+ * range means NO disciplines: the partner can't provision anyone, and saving
+ * one revokes every candidate entitlement this partner has granted.
  *
  * Narrowing the range also soft-revokes this partner's active
  * candidate_entitlements outside the new range (revoked_reason
@@ -89,8 +90,7 @@ export async function GET(
     const { partnerId } = await params
     const [range, impact] = await Promise.all([getPartnerDisciplineRange(partnerId), getImpact(partnerId)])
     return NextResponse.json({
-      restricted: range.restricted,
-      disciplines: range.restricted ? range.slugs : [],
+      disciplines: range.slugs,
       impact,
     })
   } catch (err) {
@@ -162,33 +162,28 @@ export async function PUT(
       return NextResponse.json({ error: 'could not update disciplines' }, { status: 500 })
     }
 
-    // ── 2. ENTITLEMENTS — empty range is unrestricted, so nothing to revoke ──
-    let revokedEntitlements = 0
-    if (desired.length) {
-      const { data: revoked, error: revEntErr } = await supabaseServer
-        .from('candidate_entitlements')
-        .update({ revoked_at: now, revoked_by: ctx.userId, revoked_reason: 'partner_discipline_removed' })
-        .eq('granted_by_partner', partnerId)
-        .is('revoked_at', null)
-        .not('discipline', 'in', `(${desired.join(',')})`)
-        .select('id')
-      if (revEntErr) {
-        console.error('[admin/partners/disciplines PUT] entitlement revoke failed', revEntErr)
-        return NextResponse.json(
-          {
-            error: 'Disciplines saved, but revoking candidate access failed — save again to retry.',
-            partial: true,
-          },
-          { status: 500 }
-        )
-      }
-      revokedEntitlements = revoked?.length ?? 0
+    // ── 2. ENTITLEMENTS — revoke everything outside the new range ──
+    let revokeEnts = supabaseServer
+      .from('candidate_entitlements')
+      .update({ revoked_at: now, revoked_by: ctx.userId, revoked_reason: 'partner_discipline_removed' })
+      .eq('granted_by_partner', partnerId)
+      .is('revoked_at', null)
+    if (desired.length) revokeEnts = revokeEnts.not('discipline', 'in', `(${desired.join(',')})`)
+    const { data: revoked, error: revEntErr } = await revokeEnts.select('id')
+    if (revEntErr) {
+      console.error('[admin/partners/disciplines PUT] entitlement revoke failed', revEntErr)
+      return NextResponse.json(
+        {
+          error: 'Disciplines saved, but revoking candidate access failed — save again to retry.',
+          partial: true,
+        },
+        { status: 500 }
+      )
     }
 
     return NextResponse.json({
-      restricted: desired.length > 0,
       disciplines: desired,
-      revokedEntitlements,
+      revokedEntitlements: revoked?.length ?? 0,
     })
   } catch (err) {
     console.error('[admin/partners/disciplines PUT]', err)

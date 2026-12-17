@@ -28,7 +28,7 @@ export function PartnerInviteForm({ onCreated }: { onCreated?: (partnerId: strin
       }
       setSuccessMsg(
         `"${body.partnerName}" created — invite sent to ${body.invitedEmail}. ` +
-        `Next: choose which disciplines they can offer (opened below). Until you do, they can invite into every discipline.`
+        `Next: choose which disciplines they can offer (opened below). Until you do, they can't provision any candidates.`
       )
       if (body.partnerId) onCreated?.(body.partnerId)
       setOrgName('')

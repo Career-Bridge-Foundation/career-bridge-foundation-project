@@ -196,7 +196,9 @@ export async function PUT(
 
     const state = await loadState(scope)
 
-    const outOfRange = desired.filter((d) => !isInRange(state.range, d))
+    // Grants already held may stay even if the range has since excluded them;
+    // only NEW ones must be in range.
+    const outOfRange = desired.filter((d) => !isInRange(state.range, d) && !state.mine.includes(d))
     if (outOfRange.length) {
       return NextResponse.json(
         { error: `Your organisation isn't set up for: ${outOfRange.join(', ')}` },

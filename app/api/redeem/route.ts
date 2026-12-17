@@ -167,7 +167,33 @@ export async function POST(request: Request) {
     // Spec 20: only grant disciplines still inside the partner's range — an
     // admin may have narrowed it between mint and redemption.
     const range = await getPartnerDisciplineRange(row.partner_id as string)
-    const grantable = (row.disciplines as string[]).filter((d) => isInRange(range, d))
+    const inRange = (row.disciplines as string[]).filter((d) => isInRange(range, d))
+
+    // An invite restores access removed BEFORE it was created, never after:
+    // an older unused invite must not undo a later, deliberate removal.
+    const { data: revokedRows, error: revokedError } = await supabaseServer
+      .from('candidate_entitlements')
+      .select('discipline, revoked_at')
+      .eq('candidate_id', portfolioId)
+      .in('discipline', inRange)
+      .not('revoked_at', 'is', null)
+
+    if (revokedError) {
+      console.error('[redeem] failed to check removed entitlements', revokedError)
+      // Do NOT mark redeemed — candidate can retry.
+      return NextResponse.json(
+        { error: 'could not provision entitlements' },
+        { status: 500 }
+      )
+    }
+
+    const invitedAt = new Date(row.created_at as string)
+    const removedSinceInvite = new Set(
+      (revokedRows ?? [])
+        .filter((r) => new Date(r.revoked_at as string) >= invitedAt)
+        .map((r) => r.discipline as string)
+    )
+    const grantable = inRange.filter((d) => !removedSinceInvite.has(d))
     if (grantable.length === 0) {
       return NextResponse.json(
         { error: 'this invite is no longer valid — ask your programme to send a new one' },
@@ -175,11 +201,18 @@ export async function POST(request: Request) {
       )
     }
 
+    // The upsert only touches columns it is given, so the revoke columns must be
+    // cleared explicitly or a re-invited candidate's old row stays revoked.
+    const grantedAt = new Date().toISOString()
     const rows = grantable.map((discipline: string) => ({
       candidate_id: portfolioId,
       discipline,
       granted_by_partner: row.partner_id,
       requires_programme_terms: row.requires_programme_terms ?? true,
+      granted_at: grantedAt,
+      revoked_at: null,
+      revoked_by: null,
+      revoked_reason: null,
     }))
 
     const { error: entError } = await supabaseServer

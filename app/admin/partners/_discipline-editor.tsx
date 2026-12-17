@@ -8,14 +8,9 @@ type Impact = Record<string, { candidates: number; inProgress: number }>
 const ALL_SLUGS = grantableDisciplines.map((d) => d.slug)
 const NAME = new Map(grantableDisciplines.map((d) => [d.slug, d.name] as const))
 
-/** Empty range = unrestricted, so the effective set is every grantable discipline. */
-function effective(slugs: string[]) {
-  return slugs.length ? slugs : ALL_SLUGS
-}
-
 /**
  * Spec 20 — the disciplines a partner may grant. Nothing ticked means
- * unrestricted. Narrowing revokes this partner's candidates in the removed
+ * none, so the partner can't provision anyone. Narrowing revokes this partner's candidates in the removed
  * disciplines (server-side); the confirm spells out who that affects.
  */
 export function DisciplineEditor({
@@ -52,8 +47,9 @@ export function DisciplineEditor({
   }
 
   async function handleSave() {
-    const next = effective(selected)
-    const removed = effective(saved).filter((s) => !next.includes(s) && impact[s]?.candidates)
+    // From impact rather than `saved`: the server revokes every grant outside
+    // the new range, including ones made before this partner had a range.
+    const removed = Object.keys(impact).filter((s) => !selected.includes(s) && impact[s].candidates)
     if (removed.length) {
       const lines = removed.map((s) => {
         const i = impact[s]
@@ -103,13 +99,14 @@ export function DisciplineEditor({
     <div className="max-w-md">
       <h3 className="text-sm font-semibold text-slate-900">Disciplines</h3>
       <p className="mt-1 text-xs text-slate-500">
-        The disciplines this partner can invite candidates into. Leave everything unticked to allow all disciplines.
+        The disciplines this partner can invite candidates into. With nothing ticked, they can&apos;t
+        provision any candidates.
       </p>
 
       <div className="mt-3 rounded-md border border-slate-200 bg-white p-3">
         <p className="mb-2 text-xs font-medium text-slate-600">
           {selected.length === 0
-            ? 'Unrestricted — all disciplines'
+            ? 'None assigned — this partner can’t provision candidates'
             : `${selected.length} of ${ALL_SLUGS.length} disciplines`}
         </p>
         <div className="space-y-1.5">

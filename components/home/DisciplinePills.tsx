@@ -1,16 +1,34 @@
 import Link from "next/link";
-import { disciplines } from "@/lib/disciplines-data";
+import { getVisibleDisciplines } from "@/lib/entitlement/visibleDisciplines";
+import type { Discipline } from "@/types";
 
 /**
  * Home page discipline picker. Each available discipline links straight to
  * its own simulations page (d.href); coming-soon disciplines link to the
- * discipline index, where the waitlist lives.
+ * discipline index, where the waitlist lives. A partner's candidate sees only
+ * their programme's disciplines; if that can't be resolved the section is
+ * omitted rather than showing the full catalogue.
  */
-export function DisciplinePills() {
+export async function DisciplinePills() {
+  let disciplines: Discipline[];
+  try {
+    ({ disciplines } = await getVisibleDisciplines());
+  } catch (err) {
+    console.error("[home] failed to load visible disciplines", err);
+    return null;
+  }
+  if (disciplines.length === 0) return null;
+
   // Available disciplines first, so the tiles people can act on lead the grid.
   const ordered = [...disciplines].sort(
     (a, b) => Number(b.status === "available") - Number(a.status === "available")
   );
+
+  // The CTA tile fills whatever is left of the grid's last row.
+  const ctaSpan = [
+    ordered.length % 2 === 0 ? "sm:col-span-2" : "sm:col-span-1",
+    ["lg:col-span-3", "lg:col-span-2", "lg:col-span-1"][ordered.length % 3],
+  ].join(" ");
 
   return (
     <section id="simulations" className="scroll-mt-20 bg-grey-bg px-6 py-28 md:py-36">
@@ -82,10 +100,10 @@ export function DisciplinePills() {
             );
           })}
 
-          {/* CTA tile — fills the grid's last row (10 disciplines: 2 cols → full row, 3 cols → 2 slots) */}
+          {/* CTA tile */}
           <Link
             href="/simulations"
-            className="group flex min-h-[104px] sm:min-h-[150px] items-end justify-between gap-6 bg-navy p-7 transition-colors hover:bg-[#0f1b38] sm:col-span-2"
+            className={`group flex min-h-[104px] sm:min-h-[150px] items-end justify-between gap-6 bg-navy p-7 transition-colors hover:bg-[#0f1b38] ${ctaSpan}`}
           >
             <span className="text-lg font-bold leading-snug tracking-[-0.01em] text-white">
               View All Disciplines

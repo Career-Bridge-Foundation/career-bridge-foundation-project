@@ -23,7 +23,8 @@ export function CandidatesTabs({
   candidates: PartnerCandidateWithProgress[]
   loadError: boolean
   hasActiveProgrammeTerms: boolean
-  offeredDisciplines: Discipline[]
+  /** null when the range couldn't be loaded. */
+  offeredDisciplines: Discipline[] | null
 }) {
   const [tab, setTab] = useState<TabKey>('candidates')
 

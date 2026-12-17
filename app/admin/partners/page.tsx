@@ -28,7 +28,7 @@ export default async function PartnersPage() {
     .eq('document_type', 'platform_terms')
     .order('published_at', { ascending: false })
 
-  // Spec 20 — each partner's active discipline range (empty = unrestricted).
+  // Spec 20 — each partner's active discipline range (empty = none assigned).
   const { data: rangeRows, error: rangeError } = await supabaseServer
     .from('partner_disciplines')
     .select('partner_id, discipline')

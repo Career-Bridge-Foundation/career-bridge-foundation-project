@@ -77,6 +77,8 @@ export function MentorsPanel({
 
       {mentors.map((m) => {
         const assignedIds = new Set(m.candidates.map((c) => c.userId))
+        // Grants outside the partner's range stay listed so they can be removed.
+        const disciplineOptions = [...new Set([...availableDisciplines, ...m.disciplines])]
         const assignable = roster.filter((r) => !assignedIds.has(r.userId))
         return (
           <div key={m.userId} className="rounded-lg border border-slate-200 bg-white p-5">
@@ -100,8 +102,11 @@ export function MentorsPanel({
             {/* Disciplines */}
             <div className="mb-4">
               <p className="mb-2 text-sm font-medium text-slate-700">Disciplines</p>
+              {disciplineOptions.length === 0 && (
+                <p className="text-sm text-slate-500">No disciplines are assigned to your organisation yet.</p>
+              )}
               <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {availableDisciplines.map((d) => {
+                {disciplineOptions.map((d) => {
                   const active = m.disciplines.includes(d)
                   const key = `${m.userId}:${d}`
                   return (

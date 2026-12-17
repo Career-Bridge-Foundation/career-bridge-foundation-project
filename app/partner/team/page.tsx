@@ -4,7 +4,7 @@ import { getPartnerMentors, type PartnerMentor } from '@/lib/partners/mentorRost
 import { getPartnerCandidates, type PartnerCandidate } from '@/lib/partners/candidateProgress'
 import { getPartnerInvites, type PartnerInvite } from '@/lib/partners/inviteRoster'
 import { getPartnerSubadmins, type PartnerSubadmin } from '@/lib/partners/teamMembers'
-import { availableDisciplineNames } from '@/lib/disciplines-data'
+import { getPartnerDisciplineRange, disciplinesInRange } from '@/lib/partners/disciplineRange'
 import { TeamTabs } from './_team-tabs'
 
 export const dynamic = 'force-dynamic'
@@ -21,6 +21,7 @@ export default async function PartnerTeamPage() {
   let roster: PartnerCandidate[] = []
   let invites: PartnerInvite[] = []
   let subadmins: PartnerSubadmin[] = []
+  let offeredDisciplines: string[] = []
   let loadError = false
   try {
     // requirePartner guarantees a non-null partnerId.
@@ -28,6 +29,8 @@ export default async function PartnerTeamPage() {
     roster = await getPartnerCandidates(ctx.partnerId!)
     invites = await getPartnerInvites(ctx.partnerId!)
     subadmins = await getPartnerSubadmins(ctx.partnerId!)
+    // mentor_disciplines stores names, not slugs.
+    offeredDisciplines = disciplinesInRange(await getPartnerDisciplineRange(ctx.partnerId!)).map((d) => d.name)
   } catch {
     loadError = true
   }
@@ -50,7 +53,7 @@ export default async function PartnerTeamPage() {
         <TeamTabs
           mentors={mentors}
           roster={roster.map((r) => ({ userId: r.userId, fullName: r.fullName, email: r.email }))}
-          availableDisciplines={availableDisciplineNames}
+          availableDisciplines={offeredDisciplines}
           invites={invites}
           subadmins={subadmins}
           currentUserId={ctx.userId}

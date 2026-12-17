@@ -6,9 +6,11 @@ import { WaitlistModal } from '@/components/simulation/WaitlistModal'
 
 interface DisciplineCardProps {
   discipline: Discipline
+  /** Limits the waitlist form to these discipline names (partner candidates). */
+  waitlistDisciplines?: string[]
 }
 
-export function DisciplineCard({ discipline: d }: DisciplineCardProps) {
+export function DisciplineCard({ discipline: d, waitlistDisciplines }: DisciplineCardProps) {
   const [waitlistOpen, setWaitlistOpen] = useState(false)
 
   return (
@@ -43,6 +45,7 @@ export function DisciplineCard({ discipline: d }: DisciplineCardProps) {
         open={waitlistOpen}
         onClose={() => setWaitlistOpen(false)}
         initialDiscipline={d.name}
+        disciplineNames={waitlistDisciplines}
       />
     </div>
   )

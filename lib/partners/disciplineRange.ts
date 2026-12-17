@@ -5,10 +5,11 @@ import type { Discipline } from '@/types'
 // ─────────────────────────────────────────────────────────────────────────────
 // Partner discipline range (Spec 20).
 //
-// A super-admin can restrict a partner to a subset of the grantable
-// disciplines (partner_disciplines). ZERO active rows ⇒ UNRESTRICTED — the
-// partner can grant every grantable discipline, which is how every partner
-// behaved before this table existed.
+// A partner may only grant the disciplines a super-admin has assigned to it
+// (partner_disciplines). ZERO active rows ⇒ NO disciplines — the partner can't
+// provision anyone until at least one is assigned. (This used to mean
+// "unrestricted"; the comment in 20261102_001_partner_disciplines.sql
+// predates the change.)
 //
 // Every grant path (invite minting, redemption, mentor preview grants,
 // candidate discipline edits) must check against this — never against
@@ -16,7 +17,6 @@ import type { Discipline } from '@/types'
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type PartnerDisciplineRange = {
-  restricted: boolean
   /** Slugs the partner may grant — always a subset of grantableDisciplines. */
   slugs: string[]
 }
@@ -33,12 +33,9 @@ export async function getPartnerDisciplineRange(partnerId: string): Promise<Part
   if (error) throw error
 
   const assigned = (data ?? []).map((r) => r.discipline as string)
-  if (assigned.length === 0) {
-    return { restricted: false, slugs: [...GRANTABLE_SLUGS] }
-  }
   // A discipline later made non-grantable drops out of the range here rather
   // than staying grantable through a stale row.
-  return { restricted: true, slugs: assigned.filter((s) => GRANTABLE_SLUGS.has(s)) }
+  return { slugs: assigned.filter((s) => GRANTABLE_SLUGS.has(s)) }
 }
 
 export function isInRange(range: PartnerDisciplineRange, slug: string): boolean {

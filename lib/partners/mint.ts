@@ -81,6 +81,12 @@ export async function mintRedemptionToken(params: MintParams): Promise<MintResul
 
   // Spec 20: the partner may only invite into its admin-assigned range.
   const range = await getPartnerDisciplineRange(partnerId)
+  if (range.slugs.length === 0) {
+    throw new MintError(
+      'discipline_not_allowed',
+      'Your organisation has no assigned disciplines, so it cannot provision candidates yet. Contact Evidentize to have some assigned.'
+    )
+  }
   const outOfRange = disciplineSlugs.filter((s) => !isInRange(range, s))
   if (outOfRange.length) {
     throw new MintError(

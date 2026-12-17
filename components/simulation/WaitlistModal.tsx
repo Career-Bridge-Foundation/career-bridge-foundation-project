@@ -5,10 +5,7 @@ import { X, CheckCircle2 } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { disciplines } from '@/lib/disciplines-data'
 
-const DISCIPLINE_OPTIONS = [
-  ...disciplines.map((d) => d.name),
-  'Other / Not listed',
-]
+const ALL_DISCIPLINE_NAMES = disciplines.map((d) => d.name)
 
 const TIME_OPTIONS = [
   'As soon as possible',
@@ -37,11 +34,13 @@ interface WaitlistModalProps {
   open: boolean
   onClose: () => void
   initialDiscipline?: string
+  /** Disciplines to offer. Defaults to the whole catalogue. */
+  disciplineNames?: string[]
 }
 
 const OTHER = 'Other / Not listed'
 
-export function WaitlistModal({ open, onClose, initialDiscipline }: WaitlistModalProps) {
+export function WaitlistModal({ open, onClose, initialDiscipline, disciplineNames = ALL_DISCIPLINE_NAMES }: WaitlistModalProps) {
   const [email, setEmail] = useState('')
   const [discipline, setDiscipline] = useState(initialDiscipline ?? '')
   const [customDiscipline, setCustomDiscipline] = useState('')
@@ -121,6 +120,7 @@ export function WaitlistModal({ open, onClose, initialDiscipline }: WaitlistModa
           <FormState
             email={email}
             setEmail={setEmail}
+            disciplineNames={disciplineNames}
             discipline={discipline}
             setDiscipline={setDiscipline}
             customDiscipline={customDiscipline}
@@ -166,6 +166,7 @@ function SuccessState({ onClose }: { onClose: () => void }) {
 interface FormStateProps {
   email: string
   setEmail: (v: string) => void
+  disciplineNames: string[]
   discipline: string
   setDiscipline: (v: string) => void
   customDiscipline: string
@@ -179,6 +180,7 @@ interface FormStateProps {
 
 function FormState({
   email, setEmail,
+  disciplineNames,
   discipline, setDiscipline,
   customDiscipline, setCustomDiscipline,
   timeRequested, setTimeRequested,
@@ -227,7 +229,7 @@ function FormState({
             className="sim-input w-full rounded-lg px-4 py-3 text-sm disabled:opacity-60 bg-white"
           >
             <option value="" disabled>Select a discipline…</option>
-            {DISCIPLINE_OPTIONS.map((name) => (
+            {[...disciplineNames, OTHER].map((name) => (
               <option key={name} value={name}>{name}</option>
             ))}
           </select>

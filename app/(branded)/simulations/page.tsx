@@ -2,9 +2,19 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { DisciplineCard } from "@/components/simulation/DisciplineCard";
 import { WaitlistButton } from "@/components/simulation/WaitlistModal";
-import { disciplines } from "@/lib/disciplines-data";
+import { getVisibleDisciplines, type VisibleDisciplines } from "@/lib/entitlement/visibleDisciplines";
 
-export default function SimulationsPage() {
+export default async function SimulationsPage() {
+  // null = couldn't load. Never fall back to the full catalogue: a partner's
+  // candidate must not see disciplines outside their programme.
+  let visible: VisibleDisciplines | null = null;
+  try {
+    visible = await getVisibleDisciplines();
+  } catch (err) {
+    console.error("[simulations] failed to load visible disciplines", err);
+  }
+  const names = visible?.scoped ? visible.disciplines.map((d) => d.name) : undefined;
+
   return (
     <div className="min-h-screen">
       <Header />
@@ -35,16 +45,28 @@ export default function SimulationsPage() {
           <h2 className="text-2xl font-bold text-navy mb-12">
             Prove Your Capabilities by Job Role
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-border-light">
-            {disciplines.map((d) => (
-              <DisciplineCard key={d.id} discipline={d} />
-            ))}
-          </div>
+          {!visible ? (
+            <p className="text-base text-[#555]">
+              We couldn&apos;t load your disciplines right now. Please refresh the page.
+            </p>
+          ) : visible.disciplines.length === 0 ? (
+            <p className="text-base text-[#555]">
+              No disciplines have been assigned to your programme yet. Contact your programme for
+              access.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-border-light">
+              {visible.disciplines.map((d) => (
+                <DisciplineCard key={d.id} discipline={d} waitlistDisciplines={names} />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* ── DON'T SEE YOUR DISCIPLINE ───────────────────────── */}
-      <section className="py-24 px-6 text-center bg-navy">
+      {/* ── DON'T SEE YOUR DISCIPLINE ─────────────────────────
+          Hidden from partner candidates: its form lists every discipline. */}
+      {visible && !visible.scoped && <section className="py-24 px-6 text-center bg-navy">
         <div className="max-w-xl mx-auto flex flex-col items-center gap-6">
           <h2 className="text-3xl md:text-4xl font-bold text-white leading-heading">
             Don&apos;t see your discipline?
@@ -55,7 +77,7 @@ export default function SimulationsPage() {
           </p>
           <WaitlistButton />
         </div>
-      </section>
+      </section>}
 
       <Footer />
     </div>

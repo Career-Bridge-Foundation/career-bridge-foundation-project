@@ -15,8 +15,8 @@ export function MintForm({
   offeredDisciplines,
 }: {
   hasActiveProgrammeTerms: boolean
-  /** The partner's admin-assigned range (Spec 20) — every grantable discipline when unrestricted. */
-  offeredDisciplines: Discipline[]
+  /** The partner's admin-assigned range (Spec 20). Empty = none assigned, null = couldn't load. */
+  offeredDisciplines: Discipline[] | null
 }) {
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
@@ -147,6 +147,26 @@ export function MintForm({
     )
   }
 
+  if (!offeredDisciplines) {
+    return (
+      <div className="mt-8 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        We couldn&apos;t load your disciplines right now. Please refresh — if this keeps happening, contact support.
+      </div>
+    )
+  }
+
+  if (offeredDisciplines.length === 0) {
+    return (
+      <div className="mt-8 rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
+        <h2 className="text-base font-semibold text-slate-900">No assigned disciplines</h2>
+        <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
+          There is no assigned discipline to provision a candidate into, so you can&apos;t provision candidates yet.
+          Contact Evidentize to have disciplines assigned to your organisation.
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="mt-8 rounded-lg border border-slate-200 bg-white p-6">
       <h2 className="text-lg font-bold text-slate-900 mb-4">Provision a candidate</h2>
@@ -202,11 +222,6 @@ export function MintForm({
         Disciplines
       </label>
       <div className="space-y-2 mb-4">
-        {offeredDisciplines.length === 0 && (
-          <p className="text-xs text-slate-500">
-            No disciplines are set up for your organisation yet. Contact Evidentize to add some.
-          </p>
-        )}
         {offeredDisciplines.map((d) => (
           <label key={d.slug} className="flex items-center gap-2 text-sm text-slate-700">
             <input

@@ -17,7 +17,7 @@ type Partner = {
   email_sender_name: string | null
   email_sender_domain: string | null
   created_at: string
-  /** Active partner_disciplines slugs — empty means unrestricted (Spec 20). */
+  /** Active partner_disciplines slugs — empty means none, so they can't provision anyone (Spec 20). */
   disciplines: string[]
   stats: PartnerUsage | null
 }
@@ -83,10 +83,10 @@ export function PartnerRow({
             <button
               type="button"
               onClick={() => { setExpanded(true); setTab('disciplines') }}
-              title="This partner can invite candidates into every discipline"
+              title="This partner can't provision candidates until you assign a discipline"
               className="text-xs font-medium px-2 py-1 rounded-full border border-dashed border-amber-300 text-amber-700 hover:bg-amber-50"
             >
-              No discipline limit set
+              No disciplines assigned
             </button>
           )}
           <span
