@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createClient, supabaseServer } from '@/lib/supabase/server'
 import { hashInviteToken } from '@/lib/partners/inviteToken'
@@ -24,12 +25,24 @@ export const runtime = 'nodejs'
  *     — a staff invite matches the direct-add path's own unconditional
  *     overwrite, since a super-admin-initiated staff grant is already fully
  *     authorized).
- *   - No session: only when `invited_email` has NO existing Supabase account
+ *   - No session: only when `invited_email` has NO usable Supabase account
  *     — the account is created and signed in server-side (possession of the
  *     invite token substitutes for a password), then elevated the same way.
- *     An email that already has an account still gets 401 — auto-login must
- *     never apply to a pre-existing account, or anyone could hijack one just
- *     by sending it an "invite".
+ *     An email whose account has been used (signed in at least once, or holds
+ *     a non-candidate role / another org's role) still gets 401 — auto-login
+ *     must never apply to a live account, or anyone could hijack one just by
+ *     sending it an "invite".
+ *
+ *     Exception — a NEVER-USED account (never signed in, no role beyond
+ *     candidate in no other org) is claimed instead of refused. These are
+ *     left behind by an earlier accept that failed half-way, or by the
+ *     invitee hitting the signup form before confirming. Nothing in them can
+ *     be hijacked, but someone else could have created one with the invitee's
+ *     email and a password they know, so claiming it first REPLACES the
+ *     password with a random one and confirms the email.
+ *
+ *     If a freshly created account can't be signed in or elevated, it is
+ *     deleted again, so a retry starts clean instead of hitting 'email_exists'.
  *
  * SECURITY PATH:
  *   1. rate limit (per token hash)                         → 429
@@ -37,9 +50,11 @@ export const runtime = 'nodejs'
  *   3. state guards: already-accepted 409 / expired 410
  *   4a. [authenticated] STRICT EMAIL BINDING                → 403
  *   4b. [authenticated, org-scoped only] cross-org hijack guard → 409
- *   4c. [no session] admin.createUser — 'email_exists'      → 401
+ *   4c. [no session] admin.createUser — 'email_exists' → claim if never used,
+ *       else 401 { email } (the page offers sign-in or an emailed sign-in link)
  *   4d. [no session] generateLink + verifyOtp establishes a real session
  *   5. elevateUser(role, partner_id from the invite, permissions for staff)
+ *      — on failure of 4d/5 an account created in 4c is deleted again
  *   6. mark accepted atomically (.eq status 'pending')
  *   7. reviewer disciplines applied from the invite (staff invites only)
  *
@@ -112,6 +127,9 @@ export async function POST(request: Request) {
     let targetUserId: string
     let targetEmail: string
     let provisioned = false
+    // Set only when THIS request created the account — undoes it if a later
+    // step fails, so the invitee isn't left with an account they can't use.
+    let rollback: (() => Promise<void>) | null = null
 
     if (sessionUser?.email) {
       // 5a. STRICT EMAIL BINDING — before elevate. Applies to every invite.
@@ -151,41 +169,46 @@ export async function POST(request: Request) {
       targetUserId = sessionUser.id
       targetEmail = sessionUser.email
     } else {
-      // No session — only proceed if invited_email has NO existing account.
+      // No session — create the account, or claim a never-used one.
       const { data: created, error: createErr } = await supabaseServer.auth.admin.createUser({
         email: invite.invited_email,
         email_confirm: true,
       })
-      if (createErr || !created.user) {
-        if (createErr?.code === 'email_exists') {
-          return NextResponse.json({ error: 'not authenticated' }, { status: 401 })
+
+      if (created?.user) {
+        const createdId = created.user.id
+        targetUserId = createdId
+        rollback = async () => {
+          await supabase.auth.signOut().catch(() => {})
+          const { error } = await supabaseServer.auth.admin.deleteUser(createdId)
+          if (error) console.error('[invites/accept] rollback deleteUser failed', error.message)
         }
+      } else if (createErr?.code === 'email_exists') {
+        const claimed = await claimNeverUsedAccount(invite.invited_email, invite.partner_id)
+        if (claimed.kind === 'error') {
+          return NextResponse.json({ error: 'could not sign in' }, { status: 500 })
+        }
+        if (claimed.kind === 'in_use') {
+          // A live account — they must sign in themselves. The email is
+          // returned so the page can offer an emailed sign-in link; only the
+          // invite-token holder (the invitee) can get this far.
+          return NextResponse.json(
+            { error: 'not authenticated', email: invite.invited_email },
+            { status: 401 }
+          )
+        }
+        targetUserId = claimed.userId
+      } else {
         console.error('[invites/accept] createUser failed', createErr?.message)
         return NextResponse.json({ error: 'could not create account' }, { status: 500 })
       }
 
-      const { data: link, error: linkErr } = await supabaseServer.auth.admin.generateLink({
-        type: 'magiclink',
-        email: invite.invited_email,
-      })
-      if (linkErr) {
-        console.error('[invites/accept] generateLink failed', linkErr.message)
+      const signedIn = await signInWithMagicLink(supabase, invite.invited_email)
+      if (!signedIn) {
+        await rollback?.()
         return NextResponse.json({ error: 'could not sign in' }, { status: 500 })
       }
 
-      // Verified via the COOKIE-BOUND client so the resulting session is
-      // written into this response's cookies (same mechanism auth/callback
-      // already uses for OTP/OAuth) — the browser ends up authenticated.
-      const { error: verifyErr } = await supabase.auth.verifyOtp({
-        token_hash: link.properties.hashed_token,
-        type: 'magiclink',
-      })
-      if (verifyErr) {
-        console.error('[invites/accept] verifyOtp failed', verifyErr.message)
-        return NextResponse.json({ error: 'could not sign in' }, { status: 500 })
-      }
-
-      targetUserId = created.user.id
       targetEmail = invite.invited_email
       provisioned = true
     }
@@ -205,6 +228,7 @@ export async function POST(request: Request) {
     if (elevErr) {
       // Do NOT mark accepted — the invite stays pending and is retryable.
       console.error('[invites/accept] elevate failed', elevErr.message)
+      await rollback?.()
       return NextResponse.json({ error: 'could not complete acceptance' }, { status: 500 })
     }
 
@@ -243,4 +267,85 @@ export async function POST(request: Request) {
     console.error('[invites/accept] unexpected error', err)
     return NextResponse.json({ error: 'internal error' }, { status: 500 })
   }
+}
+
+type CookieClient = Awaited<ReturnType<typeof createClient>>
+
+/**
+ * Sign the browser in as `email` without a password: mint a magic-link token
+ * server-side and verify it on the COOKIE-BOUND client, so the session lands
+ * in this response's cookies (same mechanism auth/callback uses for OTP).
+ * Never logs the token or link.
+ */
+async function signInWithMagicLink(supabase: CookieClient, email: string): Promise<boolean> {
+  const { data: link, error: linkErr } = await supabaseServer.auth.admin.generateLink({
+    type: 'magiclink',
+    email,
+  })
+  if (linkErr || !link?.properties?.hashed_token) {
+    console.error('[invites/accept] generateLink failed', linkErr?.message)
+    return false
+  }
+  const { error: verifyErr } = await supabase.auth.verifyOtp({
+    token_hash: link.properties.hashed_token,
+    type: 'magiclink',
+  })
+  if (verifyErr) {
+    console.error('[invites/accept] verifyOtp failed', verifyErr.message)
+    return false
+  }
+  return true
+}
+
+/**
+ * Decide whether the existing account for `email` can be claimed by the
+ * invite. Claimable only if it has NEVER signed in and holds no role that the
+ * invite couldn't grant over anyway (none, or candidate not tied to another
+ * organisation). Before handing it over, the password is replaced with a
+ * random one and the email confirmed — so a password set by whoever created
+ * the account (possibly not the invitee) stops working.
+ */
+async function claimNeverUsedAccount(
+  email: string,
+  partnerId: string | null
+): Promise<{ kind: 'claimed'; userId: string } | { kind: 'in_use' } | { kind: 'error' }> {
+  // generateLink on an existing email returns that user — a DB-authoritative
+  // lookup, unlike a paged listUsers scan. The link itself is discarded.
+  const { data: lookup, error: lookupErr } = await supabaseServer.auth.admin.generateLink({
+    type: 'magiclink',
+    email,
+  })
+  if (lookupErr || !lookup?.user) {
+    console.error('[invites/accept] existing-account lookup failed', lookupErr?.message)
+    return { kind: 'error' }
+  }
+  const user = lookup.user
+  if (user.last_sign_in_at) return { kind: 'in_use' }
+
+  const { data: existing, error: roleErr } = await supabaseServer
+    .from('user_roles')
+    .select('role, partner_id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  if (roleErr) {
+    console.error('[invites/accept] role lookup failed', roleErr.message)
+    return { kind: 'error' }
+  }
+  const row = existing as { role: string; partner_id: string | null } | null
+  const blocked = partnerId
+    ? isCrossOrgHijack({ existing: row, partnerId, allowedRoles: ['candidate'] })
+    : !!row && (row.role !== 'candidate' || !!row.partner_id)
+  if (blocked) return { kind: 'in_use' }
+
+  const { error: scrubErr } = await supabaseServer.auth.admin.updateUserById(user.id, {
+    password: randomBytes(32).toString('base64url'),
+    email_confirm: true,
+  })
+  if (scrubErr) {
+    console.error('[invites/accept] could not reset unused account', scrubErr.message)
+    return { kind: 'error' }
+  }
+
+  console.info('[invites/accept] claimed never-used account', user.id)
+  return { kind: 'claimed', userId: user.id }
 }

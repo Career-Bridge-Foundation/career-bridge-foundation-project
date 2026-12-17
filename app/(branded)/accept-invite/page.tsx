@@ -12,7 +12,8 @@ type State =
   | { kind: 'loading' }
   | { kind: 'no_token' }
   | { kind: 'ready_to_accept'; token: string }
-  | { kind: 'needs_auth'; token: string }
+  | { kind: 'needs_auth'; token: string; email: string | null }
+  | { kind: 'link_sent'; email: string }
   | { kind: 'accepting' }
   | { kind: 'already' }
   | { kind: 'expired' }
@@ -53,9 +54,11 @@ function AcceptInviteInner() {
       }
 
       if (res.status === 401) {
-        // Either no session yet, or (no-session path) this email already has
-        // an account — auto-provisioning never applies to an existing one.
-        setState({ kind: 'needs_auth', token: tokenToAccept })
+        // This email already has an account that has been used — it can't be
+        // signed in automatically. The server returns the invited email so we
+        // can offer an emailed sign-in link instead of a password.
+        const email = typeof data?.email === 'string' ? data.email : null
+        setState({ kind: 'needs_auth', token: tokenToAccept, email })
       } else if (res.status === 409) {
         // Two distinct 409s: already-accepted vs cross-org hijack.
         if (typeof data?.error === 'string' && data.error.includes('already accepted')) {
@@ -111,9 +114,33 @@ function AcceptInviteInner() {
 
   // Token-preserving auth links. The accept URL (with token) is the return
   // destination, URL-encoded so its own ?token= survives as part of `next`.
+  // No signup link: this screen only shows when the email already has an
+  // account, and invitees are never meant to create one with a password.
   const returnTo = token ? `/accept-invite?token=${encodeURIComponent(token)}` : '/accept-invite'
-  const signupHref = `/auth/signup?next=${encodeURIComponent(returnTo)}`
   const loginHref = `/auth/login?next=${encodeURIComponent(returnTo)}`
+  const [sendingLink, setSendingLink] = useState(false)
+  const [linkError, setLinkError] = useState<string | null>(null)
+
+  async function sendSignInLink(email: string) {
+    setSendingLink(true)
+    setLinkError(null)
+    const supabase = createClient()
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: false,
+        // Back through /auth/callback to this page — signed in, the invite
+        // is then accepted automatically.
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(returnTo)}`,
+      },
+    })
+    setSendingLink(false)
+    if (error) {
+      setLinkError('We couldn’t send the link just now. Please try again in a minute, or sign in with your password.')
+      return
+    }
+    setState({ kind: 'link_sent', email })
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -156,21 +183,45 @@ function AcceptInviteInner() {
               <>
                 <h1 className="text-2xl font-bold text-navy mb-2">You&rsquo;ve been invited</h1>
                 <p className="text-sm text-gray-500 leading-relaxed mb-8">
-                  This email already has an account. Sign in to accept, or create a
-                  new account if this isn&rsquo;t the right one.
+                  {state.email ? <><strong className="text-navy">{state.email}</strong> already</> : 'This email already'}{' '}
+                  has an account. Sign in to accept your invitation, or we can email you a
+                  sign-in link.
                 </p>
+                {linkError && (
+                  <p className="mb-4 text-sm text-red-600">{linkError}</p>
+                )}
+                {state.email && (
+                  <button
+                    onClick={() => sendSignInLink(state.email!)}
+                    disabled={sendingLink}
+                    className="block w-full rounded-lg bg-navy text-white text-sm font-semibold py-3 mb-3 hover:opacity-90 disabled:opacity-60"
+                  >
+                    {sendingLink ? 'Sending…' : 'Email me a sign-in link'}
+                  </button>
+                )}
                 <Link
                   href={loginHref}
-                  className="block w-full rounded-lg bg-navy text-white text-sm font-semibold py-3 mb-3 hover:opacity-90"
+                  className={
+                    state.email
+                      ? 'block w-full rounded-lg border border-border-light text-navy text-sm font-semibold py-3 hover:bg-gray-50'
+                      : 'block w-full rounded-lg bg-navy text-white text-sm font-semibold py-3 hover:opacity-90'
+                  }
                 >
-                  Sign in
+                  Sign in with password
                 </Link>
-                <Link
-                  href={signupHref}
-                  className="block w-full rounded-lg border border-border-light text-navy text-sm font-semibold py-3 hover:bg-gray-50"
-                >
-                  Create your account
-                </Link>
+              </>
+            )}
+
+            {state.kind === 'link_sent' && (
+              <>
+                <div className="flex items-center justify-center mb-4">
+                  <CheckCircle size={48} className="text-teal" />
+                </div>
+                <h1 className="text-2xl font-bold text-navy mb-2">Check your email</h1>
+                <p className="text-sm text-gray-500 leading-relaxed">
+                  We&rsquo;ve sent a sign-in link to <strong className="text-navy">{state.email}</strong>.
+                  Open it on this device and your invitation will be accepted automatically.
+                </p>
               </>
             )}
 
