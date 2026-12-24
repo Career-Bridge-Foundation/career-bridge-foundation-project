@@ -7,6 +7,8 @@ import { createClient } from '@/lib/supabase/client'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
 import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
+import { PushPrompt } from '@/components/notifications/PushPrompt'
+import { forgetPushOnSignOut } from '@/lib/notifications/pushClient'
 
 export function ReviewerNav() {
   const router = useRouter()
@@ -21,6 +23,7 @@ export function ReviewerNav() {
 
   async function handleSignOut() {
     const supabase = createClient()
+    await forgetPushOnSignOut()
     await supabase.auth.signOut()
     router.push('/auth/login')
   }
@@ -55,6 +58,7 @@ export function ReviewerNav() {
     </header>
     <EmailBouncingBanner />
     <AnnouncementBanner />
+    <PushPrompt allowPrompt />
     </>
   )
 }

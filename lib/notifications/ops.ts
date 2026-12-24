@@ -17,7 +17,9 @@ async function adminRecipients(): Promise<Recipient[]> {
   const { data } = await supabaseServer.from('user_roles').select('user_id').in('role', ['admin', 'super_admin'])
   return [...new Set((data ?? []).map((r) => r.user_id as string))].map((userId) => ({
     userId,
-    channels: ['in_app'],
+    // Inbox, plus push where the admin turned it on (Slice 5). Email goes
+    // to the ops address instead (decision D5).
+    channels: ['in_app', 'push'],
   }))
 }
 

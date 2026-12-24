@@ -1,5 +1,5 @@
 import { supabaseServer } from '@/lib/supabase/server'
-import { getEventDef, isDigestEvent, isUrgent, senderFor } from './registry'
+import { getEventDef, isDigestEvent, isPushUrgent, isUrgent, senderFor, type EventDef } from './registry'
 import { CATEGORIES, isCategoryKey } from './categories'
 import { inQuietHours, nextDailyDigest, quietHoursEnd, userTimezones, DEFAULT_TIMEZONE } from './time'
 import { resolveBrand, type Brand } from './brand'
@@ -8,6 +8,8 @@ import { checkSuppression } from './suppression'
 import { NonRetryableRenderError } from './templates/auth'
 import { raiseOpsAlert } from './ops'
 import { unseal } from './seal'
+import { sendPush } from './channels/push'
+import { lockScreenSafe, safePushUrl } from './pushSafety'
 
 // Spec 23 section 5.4: claims due deliveries and sends them.
 //   Retries:      1, 5, 30 and 120 minutes, then 'failed'.
@@ -168,13 +170,10 @@ async function processDelivery(
 ): Promise<DispatchOutcome> {
   try {
     const def = getEventDef(row.event_key)
+    if (row.channel === 'push') return await processPush(row, def as EventDef<unknown> | undefined, caches, transient)
     if (!def?.email) {
       await finish(row, { status: 'failed', last_error: `no email template for ${row.event_key}` })
       return { id: row.id, status: 'failed', error: 'no template' }
-    }
-    if (row.channel !== 'email') {
-      await finish(row, { status: 'skipped', last_error: 'push is not available yet (Spec 23 Slice 5)' })
-      return { id: row.id, status: 'skipped' }
     }
 
     const email = await recipientEmail(row, caches)
@@ -274,17 +273,115 @@ async function processDelivery(
   }
 }
 
+// ── Push (Slice 5, section 12) ───────────────────────────────
+
+/** Where a tap lands when the event has no link of its own. */
+const PUSH_FALLBACK: Record<string, string> = {
+  platform_operations: '/admin/notifications',
+  partner_operations: '/partner/notifications',
+}
+
+async function pushSwitchedOff(row: DeliveryRow): Promise<boolean> {
+  if (!row.recipient_user_id) return true
+  const { data } = await supabaseServer
+    .from('notification_preferences')
+    .select('enabled')
+    .eq('user_id', row.recipient_user_id)
+    .eq('category', row.category)
+    .eq('channel', 'push')
+    .maybeSingle()
+  // Push is only ever on by choice: no row means off.
+  return !data || data.enabled === false
+}
+
+async function processPush(
+  row: DeliveryRow,
+  def: EventDef<unknown> | undefined,
+  caches: Caches,
+  transient: Record<string, unknown> | undefined,
+): Promise<DispatchOutcome> {
+  if (!def?.push) {
+    await finish(row, { status: 'failed', last_error: `no push template for ${row.event_key}` })
+    return { id: row.id, status: 'failed', error: 'no template' }
+  }
+  if (!row.recipient_user_id) {
+    await finish(row, { status: 'failed', last_error: 'push needs an account' })
+    return { id: row.id, status: 'failed', error: 'no account' }
+  }
+  // Already read in the app: nothing to buzz about.
+  if (await alreadySeen(row)) {
+    await finish(row, { status: 'skipped', last_error: 'seen in app' })
+    return { id: row.id, status: 'skipped', error: 'seen' }
+  }
+  if (await pushSwitchedOff(row)) {
+    await finish(row, { status: 'skipped', last_error: 'switched off by recipient' })
+    return { id: row.id, status: 'skipped' }
+  }
+  // 12.6: quiet hours, except critical platform alerts and allocation exhausted.
+  if (!isPushUrgent(def)) {
+    const tz = await recipientZone(row, caches)
+    const now = new Date()
+    if (inQuietHours(now, tz)) {
+      await holdUntil(row, quietHoursEnd(now, tz), { last_error: 'quiet_hours' })
+      return { id: row.id, status: 'queued', error: 'quiet_hours' }
+    }
+  }
+
+  const { _sealed, ...stored } = row.render_params as Record<string, unknown> & { _sealed?: string }
+  const params = { ...stored, ...(typeof _sealed === 'string' ? unseal(_sealed) : {}), ...(transient ?? {}) }
+  let link: string | undefined
+  try {
+    link = def.inApp?.(params, { count: 1, brandName: '' }).actionUrl
+  } catch {
+    link = undefined
+  }
+  const raw = def.push(params)
+  // 12.4: a second check that nothing from the payload reaches the lock screen.
+  const safe = lockScreenSafe(raw, stored)
+  if (safe.replaced) console.warn('[dispatch] push text replaced with a generic one', row.event_key, safe.replaced)
+  const url = safePushUrl(raw.url ?? link, PUSH_FALLBACK[row.category] ?? '/notifications')
+
+  const result = await sendPush({
+    userId: row.recipient_user_id,
+    message: { title: safe.content.title, body: safe.content.body, url, tag: `${row.event_key}:${row.event_id}` },
+    urgent: isPushUrgent(def),
+  })
+  switch (result.status) {
+    case 'sent':
+      await finish(row, { status: 'sent', last_error: result.failed ? `${result.failed} device(s) failed, ${result.revoked} revoked` : null, next_attempt_at: null })
+      return { id: row.id, status: 'sent' }
+    case 'not_configured':
+      await finish(row, { status: 'skipped', last_error: 'push is not configured (VAPID keys missing)' })
+      return { id: row.id, status: 'skipped', error: 'not configured' }
+    case 'no_devices':
+      await finish(row, { status: 'skipped', last_error: 'no active devices' })
+      return { id: row.id, status: 'skipped', error: 'no devices' }
+    case 'all_revoked':
+      await finish(row, { status: 'skipped', last_error: `all ${result.revoked} device(s) revoked (404 or 410)` })
+      return { id: row.id, status: 'skipped', error: 'devices revoked' }
+    case 'failed': {
+      if (result.retryable && row.retryable && row.attempt_count < MAX_ATTEMPTS) {
+        const minutes = BACKOFF_MINUTES[Math.min(row.attempt_count, BACKOFF_MINUTES.length) - 1] ?? 1
+        await finish(row, { status: 'queued', next_attempt_at: new Date(Date.now() + minutes * 60_000).toISOString(), last_error: result.error })
+        return { id: row.id, status: 'queued', error: result.error }
+      }
+      await finish(row, { status: 'failed', last_error: result.error })
+      return { id: row.id, status: 'failed', error: result.error }
+    }
+  }
+}
+
 async function onMandatoryFailure(row: DeliveryRow): Promise<void> {
   // Never alert about an alert.
   if (row.event_key.startsWith('ops.')) return
   const hour = new Date().toISOString().slice(0, 13)
   const since = new Date(Date.now() - 3_600_000).toISOString()
   const [{ count: failed }, { count: attempted }, { count: mandatoryFailed }] = await Promise.all([
-    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true })
+    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true }).eq('channel', 'email')
       .eq('status', 'failed').gte('updated_at', since),
-    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true })
+    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true }).eq('channel', 'email')
       .in('status', [...SENT_STATUSES, 'failed']).gte('updated_at', since),
-    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true })
+    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true }).eq('channel', 'email')
       .eq('status', 'failed').eq('mandatory', true).gte('updated_at', since),
   ])
   await raiseOpsAlert(

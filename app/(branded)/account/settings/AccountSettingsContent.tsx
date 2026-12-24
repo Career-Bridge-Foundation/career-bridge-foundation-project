@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Footer } from '@/components/layout/Footer'
+import { forgetPushOnSignOut } from '@/lib/notifications/pushClient'
 
 const NAVY = '#003359'
 const TEAL = '#4DC5D2'
@@ -141,6 +142,7 @@ export function AccountSettingsContent({ initial }: { initial: InitialData }) {
   async function handleDeleteAccount() {
     if (deleteInput !== 'DELETE') return
     const supabase = createClient()
+    await forgetPushOnSignOut()
     await supabase.auth.signOut()
     window.location.href = '/'
   }

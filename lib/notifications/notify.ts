@@ -7,6 +7,7 @@ import { resolveBrand } from './brand'
 import { dispatchDeliveries, type DispatchOutcome } from './dispatch'
 import { seal } from './seal'
 import { nextDailyDigest, nextWeeklyDigest, userTimezones } from './time'
+import { usersWithDevices } from './channels/push'
 
 // Spec 23 section 5: the single entry point for every notification.
 //
@@ -277,6 +278,45 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
     immediateIds = (rows ?? []).filter((r) => !r.digest_key).map((r) => r.id as string)
   }
 
+  // ── 4b. Push (Slice 5) ──────────────────────────────────
+  // One delivery per person (the dispatcher sends to each of their devices),
+  // only for people who turned push on for this category and have a device.
+  // Sent straight away: an email delay doesn't hold the push back.
+  let pushIds: string[] = []
+  const pushWanted = def.push ? recipients.filter((r) => r.userId && allows(r, 'push')).map((r) => r.userId as string) : []
+  if (pushWanted.length) {
+    const withDevices = await usersWithDevices(pushWanted)
+    const pushUsers = pushWanted.filter((id) => withDevices.has(id))
+    if (pushUsers.length) {
+      const sendAt = input.scheduledFor ? new Date(input.scheduledFor) : new Date()
+      const pushLater = sendAt.getTime() > Date.now() + 5_000
+      const { data: rows, error } = await supabaseServer
+        .from('notification_deliveries')
+        .insert(pushUsers.map((userId) => ({
+          event_id: eventId,
+          notification_id: notificationIdByUser.get(userId) ?? null,
+          recipient_user_id: userId,
+          recipient_email: null,
+          partner_id: partnerId,
+          channel: 'push',
+          event_key: input.eventKey,
+          category: def.category,
+          mandatory: false,
+          template_key: input.eventKey,
+          render_params: renderParams,
+          retryable,
+          status: pushLater ? 'scheduled' : 'queued',
+          scheduled_for: sendAt.toISOString(),
+          digest_key: null,
+        })))
+        .select('id')
+      if (error) console.error('[notify] push deliveries insert failed (inbox and email unaffected)', error.message)
+      const ids = (rows ?? []).map((r) => r.id as string)
+      deliveryIds = [...deliveryIds, ...ids]
+      if (!pushLater) pushIds = ids
+    }
+  }
+
   const result: NotifyResult = {
     eventId,
     deduped: false,
@@ -285,13 +325,14 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
   }
 
   // ── 5. Dispatch ─────────────────────────────────────────
-  if (!immediateIds.length || later) return result
+  const dispatchIds = [...(later ? [] : immediateIds), ...pushIds]
+  if (!dispatchIds.length) return result
   const mode = input.dispatch ?? 'after'
   if (mode === 'inline') {
-    result.outcomes = await dispatchDeliveries({ ids: immediateIds, transient })
+    result.outcomes = await dispatchDeliveries({ ids: dispatchIds, transient })
   } else if (mode === 'after') {
     const run = () =>
-      dispatchDeliveries({ ids: immediateIds, transient }).catch((err) =>
+      dispatchDeliveries({ ids: dispatchIds, transient }).catch((err) =>
         console.error('[notify] after() dispatch failed; the sweep will retry', err),
       )
     try {

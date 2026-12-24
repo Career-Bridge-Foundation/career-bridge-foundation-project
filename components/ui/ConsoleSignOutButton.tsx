@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { forgetPushOnSignOut } from '@/lib/notifications/pushClient'
 
 export function ConsoleSignOutButton() {
   const router = useRouter()
@@ -11,6 +12,7 @@ export function ConsoleSignOutButton() {
   async function handleSignOut() {
     setLoading(true)
     const supabase = createClient()
+    await forgetPushOnSignOut()
     await supabase.auth.signOut()
     router.push('/auth/login')
   }

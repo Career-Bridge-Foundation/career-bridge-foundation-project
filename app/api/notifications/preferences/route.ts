@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { supabaseServer } from '@/lib/supabase/server'
 import { getPreferenceMatrix, savePreferences } from '@/lib/notifications/preferences'
 import { isResponse, requireNotificationSession } from '@/lib/notifications/session'
+import { pushConfigured } from '@/lib/notifications/channels/push'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,12 +25,14 @@ export async function GET() {
       userId: session.userId,
       role: session.role,
       partnerId: session.partnerId,
-      includePush: false, // push devices arrive with Slice 5
+      // The push column shows once push is set up (VAPID keys). Each cell is
+      // off until the person turns it on (13.4).
+      includePush: pushConfigured(),
     }),
     supabaseServer.from('profiles').select('timezone').eq('id', session.userId).maybeSingle(),
   ])
 
-  return NextResponse.json({ rows, timezone: (profile?.timezone as string | null) ?? null })
+  return NextResponse.json({ rows, timezone: (profile?.timezone as string | null) ?? null, role: session.role })
 }
 
 const UpdateSchema = z.object({

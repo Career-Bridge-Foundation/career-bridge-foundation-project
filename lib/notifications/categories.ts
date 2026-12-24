@@ -151,9 +151,12 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
   portfolio_sharing: {
     key: 'portfolio_sharing',
     label: 'Portfolio sharing',
-    description: 'Prompts to share your portfolio after a milestone. Email is off unless you turn it on.',
+    description: 'Prompts to share your portfolio after a milestone. In the app only.',
     audience: ['candidate'],
-    channels: ['in_app', 'email'],
+    // Section 13.4 rule 2: email is never offered while age is unknown
+    // (decision D4), so it is in-app only for everyone. Add 'email' back
+    // (off by default, 13.3.1) once age is captured and counsel confirms D3.
+    channels: ['in_app'],
     mandatory: [],
     defaultOn: ['in_app'],
     digestable: false,
@@ -189,7 +192,9 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
     label: 'Programme operations',
     description: 'Credits, codes, invites and payments for your programme.',
     audience: ['partner'],
-    channels: ['in_app', 'email'],
+    // Push only for partner.allocation_exhausted (section 12.6), off
+    // until the partner admin turns it on.
+    channels: ['in_app', 'email', 'push'],
     mandatory: [],
     defaultOn: ['in_app', 'email'],
     digestable: true,

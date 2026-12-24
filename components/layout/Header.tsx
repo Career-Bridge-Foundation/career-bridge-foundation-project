@@ -12,6 +12,8 @@ import type { User } from "@supabase/supabase-js";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { EmailBouncingBanner } from "@/components/notifications/EmailBouncingBanner";
 import { AnnouncementBanner } from "@/components/notifications/AnnouncementBanner";
+import { PushPrompt } from "@/components/notifications/PushPrompt";
+import { forgetPushOnSignOut } from "@/lib/notifications/pushClient";
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "evidentize.io";
 
@@ -145,6 +147,7 @@ export function Header({
 
   async function handleLogout() {
     const supabase = createClient();
+    await forgetPushOnSignOut();
     await supabase.auth.signOut();
     window.location.href = resolveHref("/");
   }
@@ -488,6 +491,8 @@ export function Header({
       </div>
       {ready && user && <EmailBouncingBanner supportHref={resolveHref(supportHref)} />}
       {ready && user && <AnnouncementBanner />}
+      {/* Candidates: heartbeat only, no prompt (Spec 23 13.4). */}
+      {ready && user && <PushPrompt allowPrompt={false} />}
     </header>
   );
 }

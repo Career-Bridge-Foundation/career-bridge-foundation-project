@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import Image from 'next/image'
+import { forgetPushOnSignOut } from '@/lib/notifications/pushClient'
 
 type StaffRole = 'admin' | 'super_admin' | 'content_developer' | string
 
@@ -102,6 +103,7 @@ export function Sidebar({ role, email, onClose }: Props) {
   async function handleLogout() {
     setIsLoggingOut(true)
     const supabase = createClient()
+    await forgetPushOnSignOut()
     await supabase.auth.signOut()
     router.push('/auth/login')
   }

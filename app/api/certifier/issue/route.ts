@@ -5,6 +5,7 @@ import { runCvScriptGeneration } from "@/lib/cv-scripts/orchestrate";
 import { notify } from "@/lib/notifications";
 import { candidateContext, resultsPath, simulationTitle } from "@/lib/notifications/context";
 import { reportCertifierFailure } from "@/lib/notifications/opsAlerts";
+import { notifySharePrompt } from "@/lib/notifications/growth";
 
 const QUALIFYING_BANDS = new Set(["Distinction", "Merit", "Pass"]);
 const CERTIFIER_API_URL = "https://api.certifier.io/v1/credentials";
@@ -402,6 +403,8 @@ export async function POST(request: NextRequest) {
       },
       dedupeKey: `credential.issued:${sessionId}`,
     });
+    // Spec 23 Slice 6: share prompt after the first or third credential, or a Distinction.
+    await notifySharePrompt({ userId: user.id, sessionId, partnerId: ctx.partnerId, verdictBand: evalRow.verdict_band ?? null, replaced });
   }
 
   // ── 8. Generate CV/LinkedIn scripts (best-effort, Spec 17) ─────

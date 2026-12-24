@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { TermsChecklist, type ChecklistDoc } from '@/components/terms/TermsChecklist'
+import { forgetPushOnSignOut } from '@/lib/notifications/pushClient'
 
 export default function AcceptTermsPage() {
   const router = useRouter()
@@ -60,6 +61,7 @@ export default function AcceptTermsPage() {
   }
 
   async function handleDecline() {
+    await forgetPushOnSignOut()
     await supabase.auth.signOut()
     setDeclined(true)
   }

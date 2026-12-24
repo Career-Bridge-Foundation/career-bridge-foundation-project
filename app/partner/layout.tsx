@@ -8,6 +8,7 @@ import { ConsoleNav } from './_console-nav'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
 import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
+import { PushPrompt } from '@/components/notifications/PushPrompt'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,6 +71,7 @@ export default async function PartnerConsoleLayout({ children }: { children: Rea
             <div className="mb-4 overflow-hidden rounded-lg empty:hidden">
               <EmailBouncingBanner />
               <AnnouncementBanner />
+              <PushPrompt allowPrompt />
             </div>
             {children}
           </main>

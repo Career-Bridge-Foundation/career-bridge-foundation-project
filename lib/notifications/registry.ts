@@ -30,6 +30,9 @@ import {
   type RemovedFromTeamPayload, type SubmissionEvaluatedPayload, type TeamMemberPayload,
 } from './templates/programme'
 import { digestEmail, type DigestPayload } from './templates/digest'
+import { sharePromptInApp, type SharePromptPayload } from './templates/growth'
+import { PUSH } from './templates/push'
+import type { PushContent } from './templates/types'
 import { announcementEmail, announcementInApp, type AnnouncementPayload } from './templates/announcements'
 import {
   announcementRemovedEmail, announcementRemovedInApp, type AnnouncementRemovedPayload,
@@ -186,6 +189,8 @@ export type EventPayloads = {
   // Slice 4b: partner announcements
   'ops.partner_announcement': OpsAlertPayload
   'partner.announcement_removed': AnnouncementRemovedPayload
+  // Slice 6: growth
+  'portfolio.share_prompt': SharePromptPayload
 }
 
 export type EventKey = keyof EventPayloads
@@ -220,6 +225,9 @@ export type EventDef<P> = {
    *  'immediate' overrides a category default, for events in a digest
    *  category that shouldn't wait (content workflow decisions). */
   defaultDigest?: 'daily' | 'weekly' | 'immediate'
+  /** Lock-screen text for web push (Slice 5, section 12.4). Required when
+   *  channels include 'push'. Generic by rule: see templates/push.ts. */
+  push?: (payload: P) => PushContent
   /** Merge repeats into one unread inbox item within a window (section
    *  5.4.6), e.g. many redemptions in an hour. In-app only. */
   collapse?: { key: (payload: P) => string; windowMinutes: number }
@@ -307,7 +315,8 @@ export const REGISTRY: Registry = {
   'ops.delivery_failures': {
     key: 'ops.delivery_failures',
     category: 'platform_operations',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.opsAlert,
     sender: 'neutral',
     severity: 'critical',
     description: 'Email failure rate above 5% over 1 hour, or a required email failed permanently.',
@@ -317,7 +326,8 @@ export const REGISTRY: Registry = {
   'ops.bounce_complaint_rate': {
     key: 'ops.bounce_complaint_rate',
     category: 'platform_operations',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.opsAlert,
     sender: 'neutral',
     severity: 'critical',
     description: 'Bounce rate above 4% or complaint rate above 0.1% over 24 hours.',
@@ -384,7 +394,8 @@ export const REGISTRY: Registry = {
   'evaluation.completed': {
     key: 'evaluation.completed',
     category: 'results_and_credentials',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.evaluationCompleted,
     sender: 'partner',
     emailDelayMinutes: 10,
     skipEmailIfSeen: true,
@@ -395,7 +406,8 @@ export const REGISTRY: Registry = {
   'evaluation.failed': {
     key: 'evaluation.failed',
     category: 'simulation_progress',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.evaluationFailed,
     defaultOn: ['in_app', 'email'],
     sender: 'partner',
     severity: 'warning',
@@ -406,7 +418,8 @@ export const REGISTRY: Registry = {
   'credential.issued': {
     key: 'credential.issued',
     category: 'results_and_credentials',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.credentialIssued,
     sender: 'partner',
     description: 'Credential issued in Certifier (replaces Certifier\'s own email, decision D1).',
     inApp: credentialIssuedInApp,
@@ -415,7 +428,8 @@ export const REGISTRY: Registry = {
   'credential.replaced': {
     key: 'credential.replaced',
     category: 'results_and_credentials',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.credentialReplaced,
     sender: 'partner',
     description: 'A retake replaced an earlier credential; new link issued (AC16).',
     inApp: credentialReplacedInApp,
@@ -434,7 +448,8 @@ export const REGISTRY: Registry = {
   'debrief.ready': {
     key: 'debrief.ready',
     category: 'results_and_credentials',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.debriefReady,
     sender: 'partner',
     emailDelayMinutes: 10,
     skipEmailIfSeen: true,
@@ -445,7 +460,8 @@ export const REGISTRY: Registry = {
   'cv_scripts.ready': {
     key: 'cv_scripts.ready',
     category: 'results_and_credentials',
-    channels: ['in_app'],
+    channels: ['in_app', 'push'],
+    push: PUSH.cvScriptsReady,
     sender: 'partner',
     description: 'CV and LinkedIn scripts generated (Spec 17).',
     inApp: cvScriptsReadyInApp,
@@ -453,7 +469,8 @@ export const REGISTRY: Registry = {
   'practice.feedback_ready': {
     key: 'practice.feedback_ready',
     category: 'simulation_progress',
-    channels: ['in_app'],
+    channels: ['in_app', 'push'],
+    push: PUSH.practiceFeedbackReady,
     sender: 'partner',
     description: 'Practice Trial feedback generated.',
     inApp: practiceFeedbackInApp,
@@ -464,7 +481,8 @@ export const REGISTRY: Registry = {
     key: 'mentoring.candidate_assigned',
     category: 'review_queue',
     // Email goes in the daily review summary unless the mentor chose otherwise.
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.candidateAssigned,
     sender: 'partner',
     defaultDigest: 'daily',
     description: 'Candidate assigned to a mentor.',
@@ -491,7 +509,8 @@ export const REGISTRY: Registry = {
     key: 'review_queue.submission_evaluated',
     category: 'review_queue',
     // Push in Slice 5, daily email digest in Slice 3.
-    channels: ['in_app'],
+    channels: ['in_app', 'push'],
+    push: PUSH.submissionEvaluated,
     sender: 'partner',
     description: 'A candidate assigned to the mentor has new results.',
     inApp: submissionEvaluatedInApp,
@@ -617,7 +636,8 @@ export const REGISTRY: Registry = {
   'partner.allocation_exhausted': {
     key: 'partner.allocation_exhausted',
     category: 'partner_operations',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.allocationExhausted,
     sender: 'neutral',
     severity: 'critical',
     description: 'All committed credits used; candidates are on the buffer or stopped.',
@@ -803,7 +823,8 @@ export const REGISTRY: Registry = {
   'content.submitted_for_review': {
     key: 'content.submitted_for_review',
     category: 'review_queue',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.contentSubmitted,
     sender: 'neutral',
     defaultDigest: 'immediate',
     description: 'Simulation submitted for review: reviewers with that discipline, and admins.',
@@ -863,7 +884,8 @@ export const REGISTRY: Registry = {
   'content.comment_added': {
     key: 'content.comment_added',
     category: 'review_queue',
-    channels: ['in_app'],
+    channels: ['in_app', 'push'],
+    push: PUSH.contentComment,
     sender: 'neutral',
     collapse: { key: (p) => `content.comment_added:${(p as ContentCommentPayload).slug}`, windowMinutes: 120 },
     description: 'Reviewer comment: the content developer and other reviewers on that simulation. Collapsed per simulation.',
@@ -876,7 +898,8 @@ export const REGISTRY: Registry = {
   'ops.evaluation_failures': {
     key: 'ops.evaluation_failures',
     category: 'platform_operations',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.opsAlert,
     sender: 'neutral',
     severity: 'warning',
     urgent: true,
@@ -887,7 +910,8 @@ export const REGISTRY: Registry = {
   'ops.certifier_failures': {
     key: 'ops.certifier_failures',
     category: 'platform_operations',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.opsAlert,
     sender: 'neutral',
     severity: 'warning',
     urgent: true,
@@ -898,7 +922,8 @@ export const REGISTRY: Registry = {
   'ops.stripe_webhook_failures': {
     key: 'ops.stripe_webhook_failures',
     category: 'platform_operations',
-    channels: ['in_app', 'email'],
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.opsAlert,
     sender: 'neutral',
     severity: 'warning',
     urgent: true,
@@ -1015,12 +1040,31 @@ export const REGISTRY: Registry = {
     inApp: announcementRemovedInApp,
     email: announcementRemovedEmail,
   },
+
+  // ── Slice 6: growth (section 7, 13.3) ────────────────────────
+  // Raised by lib/notifications/growth.ts from certifier/issue.
+  'portfolio.share_prompt': {
+    key: 'portfolio.share_prompt',
+    category: 'portfolio_sharing',
+    channels: ['in_app'],
+    sender: 'partner',
+    description: 'Share prompt after the first credential, a Distinction, or the third credential. In-app only (13.4).',
+    inApp: sharePromptInApp,
+  },
 }
 
 export function getEventDef(key: string): EventDef<unknown> | null {
   return Object.prototype.hasOwnProperty.call(REGISTRY, key)
     ? (REGISTRY[key as EventKey] as EventDef<unknown>)
     : null
+}
+
+/** Whether a push may go out during quiet hours (section 12.6): critical
+ *  platform alerts and partner.allocation_exhausted only. Nothing else, so
+ *  there are no exceptions for anyone who may be under 18 (13.4.4). */
+export function isPushUrgent(def: EventDef<unknown>): boolean {
+  if (def.key === 'partner.allocation_exhausted') return true
+  return def.category === 'platform_operations' && (def.severity === 'critical' || def.urgent === true)
 }
 
 /** Whether an email may go out during the recipient's quiet hours. */

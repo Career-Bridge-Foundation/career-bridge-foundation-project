@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Lock } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { PushDeviceSettings } from './PushDeviceSettings'
 
 // Spec 23 section 8.1: the preference centre. One row per category the
 // person's role can receive, one switch per channel. Mandatory cells are
-// locked ("Required"). The push column appears once a device is registered
-// (Slice 5). Categories with a summary option get an email timing choice
+// locked ("Required"). The push column appears once push is set up
+// (Slice 5), with "Push on this device" above the table. Categories with a summary option get an email timing choice
 // under the email switch: straight away, daily or weekly (Slice 3).
 
 type Cell = { channel: 'in_app' | 'email' | 'push'; available: boolean; mandatory: boolean; enabled: boolean }
@@ -78,19 +79,23 @@ export function PreferenceCentre() {
   const [savedTimezone, setSavedTimezone] = useState<string | null>(null)
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [role, setRole] = useState<string | null>(null)
+  // Bumped when push is turned on, which may switch categories on (staff).
+  const [reloads, setReloads] = useState(0)
 
   useEffect(() => {
     fetch('/api/notifications/preferences', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((body: { rows: Row[]; timezone: string | null }) => {
+      .then((body: { rows: Row[]; timezone: string | null; role?: string }) => {
         setRows(body.rows)
         setInitial(JSON.stringify(body.rows))
         setSavedTimezone(body.timezone)
+        setRole(body.role ?? null)
         // Pre-filled from the browser on first visit (section 8.1.5).
         setTimezone(body.timezone ?? browserTimeZone())
       })
       .catch(() => setStatus({ kind: 'error', text: 'Your settings couldn’t load. Refresh to try again.' }))
-  }, [])
+  }, [reloads])
 
   const tzOptions = useMemo(() => timeZoneOptions(timezone), [timezone])
   const channels = rows?.[0]?.cells.map((c) => c.channel) ?? ['in_app', 'email']
@@ -148,8 +153,13 @@ export function PreferenceCentre() {
     }
   }
 
+  const hasPush = channels.includes('push')
+
   return (
     <div className="flex flex-col gap-6">
+      {hasPush && role && (
+        <PushDeviceSettings isStaff={role !== 'candidate'} onChanged={() => setReloads((n) => n + 1)} />
+      )}
       <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         <table className="w-full min-w-[560px] border-collapse text-sm">
           <thead>
@@ -223,6 +233,7 @@ export function PreferenceCentre() {
         </table>
         <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
           Required settings are needed for your account: sign-in, security, terms and payment notices always reach you.
+          {hasPush && ' Push is off for everything until you switch it on, and only reaches devices where you turned push on.'}
         </p>
       </section>
 

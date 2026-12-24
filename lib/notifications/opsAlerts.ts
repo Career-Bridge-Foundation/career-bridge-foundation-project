@@ -1,5 +1,6 @@
 import { supabaseServer } from '@/lib/supabase/server'
 import { notify, type Recipient } from './notify'
+import type { Channel } from './categories'
 import { opsAlertEmail } from './ops'
 import { partnerOpsRecipients } from './partnerOps'
 import { disciplineLabel } from './context'
@@ -48,7 +49,9 @@ const EMAILED: OpsKey[] = ['ops.evaluation_failures', 'ops.certifier_failures', 
 async function raise(eventKey: OpsKey, payload: OpsAlertPayload, dedupeKey: string, exceptUserId?: string | null) {
   const recipients: Recipient[] = (await adminIds())
     .filter((id) => id !== exceptUserId)
-    .map((userId) => ({ userId, channels: ['in_app'] }))
+    // Inbox, plus push where the admin turned it on (Slice 5). Email goes to
+    // the ops address instead (decision D5).
+    .map((userId) => ({ userId, channels: ['in_app', 'push'] as Channel[] }))
   if (EMAILED.includes(eventKey)) recipients.push({ email: opsAlertEmail(), channels: ['email'] })
   if (!recipients.length) return
   const res = await notify({ eventKey, recipients, partnerId: null, payload, dedupeKey })

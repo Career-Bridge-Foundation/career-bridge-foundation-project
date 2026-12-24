@@ -13,6 +13,11 @@ const PARTNER_HEADERS = [
 ] as const
 
 export async function middleware(request: NextRequest) {
+  // Spec 23 Slice 5: the push service worker is a static script. Browsers
+  // refuse a service worker that redirects, and the dashboard isolation
+  // below would redirect staff roles, so it skips everything here.
+  if (request.nextUrl.pathname === '/sw.js') return NextResponse.next()
+
   // ── Spec 05.4 Phase 1: host→partner branding (presentation-only) ──────────
   // Strip any client-supplied x-partner-* first (anti-spoof), then set fresh
   // values only when we positively resolve a partner from the subdomain.

@@ -11,6 +11,16 @@ export type InAppContent = {
   severity?: Severity
 }
 
+/** Web push (Spec 23 section 12.4): what shows on a lock screen. Title and
+ *  a generic body only: no scores, verdicts, candidate or third-party names.
+ *  The detail loads after the tap, behind sign-in. */
+export type PushContent = {
+  title: string
+  body?: string
+  /** App-relative path opened on tap. Defaults to the inbox item's link. */
+  url?: string
+}
+
 export type InAppCtx = {
   /** Collapsed count (1 for a fresh item). */
   count: number

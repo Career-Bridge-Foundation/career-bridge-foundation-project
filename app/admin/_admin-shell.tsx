@@ -8,6 +8,7 @@ import { AdminPageTransition } from './_page-transition'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
 import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
+import { PushPrompt } from '@/components/notifications/PushPrompt'
 
 type Props = {
   role: string
@@ -96,6 +97,7 @@ export function AdminShell({ role, email, children }: Props) {
 
         <EmailBouncingBanner />
         <AnnouncementBanner />
+        <PushPrompt allowPrompt />
 
         {/* Page content */}
         <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 overflow-auto">
