@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createSupabaseServerClient, supabaseServer } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { notify } from "@/lib/notifications";
+import { candidateContext } from "@/lib/notifications/context";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -95,7 +97,7 @@ export async function POST(
 
   const { data: run } = await supabaseServer
     .from("practice_runs")
-    .select("id, submitted_at, feedback")
+    .select("id, submitted_at, feedback, simulation_id")
     .eq("id", runId)
     .eq("candidate_id", portfolio.id)
     .maybeSingle();
@@ -165,6 +167,24 @@ export async function POST(
   if (updateError) {
     console.error("[practice/submit] update failed:", updateError.message);
     return NextResponse.json({ error: "internal error" }, { status: 500 });
+  }
+
+  // Spec 23: practice.feedback_ready (in-app only; it is also on screen now).
+  const { data: practiceSim } = await supabaseServer
+    .from("simulations")
+    .select("slug, title")
+    .eq("id", run.simulation_id)
+    .maybeSingle();
+  if (practiceSim?.slug) {
+    const ctx = await candidateContext(user.id);
+    await notify({
+      eventKey: "practice.feedback_ready",
+      recipients: [{ userId: user.id }],
+      partnerId: ctx.partnerId,
+      subject: { type: "practice_run", id: runId },
+      payload: { scenarioTitle: (practiceSim.title as string) ?? "practice", runPath: `/practice/${practiceSim.slug}` },
+      dedupeKey: `practice.feedback_ready:${runId}`,
+    });
   }
 
   return NextResponse.json({ feedback });

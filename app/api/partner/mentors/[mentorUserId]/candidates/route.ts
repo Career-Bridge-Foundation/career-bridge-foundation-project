@@ -3,6 +3,7 @@ import { requirePartner } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { verifyMentorBelongsToPartner } from '@/lib/partners/mentorScope'
 import { getPartnerCandidates } from '@/lib/partners/candidateProgress'
+import { notify } from '@/lib/notifications'
 
 export const runtime = 'nodejs'
 
@@ -72,6 +73,19 @@ export async function POST(
       .select('candidate_user_id, revoked_at')
       .maybeSingle()
     if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
+
+    // Spec 23: mentoring.candidate_assigned (in-app; the email digest is
+    // Slice 3). Keyed per day so re-saving the same assignment is one item.
+    const candidate = roster.find((r) => r.userId === candidateUserId)
+    await notify({
+      eventKey: 'mentoring.candidate_assigned',
+      recipients: [{ userId: mentorUserId }],
+      partnerId: ctx.partnerId!,
+      actorUserId: ctx.userId,
+      subject: { type: 'user', id: candidateUserId },
+      payload: { candidateName: candidate?.fullName?.trim() || 'A candidate' },
+      dedupeKey: `mentoring.candidate_assigned:${ctx.partnerId}:${mentorUserId}:${candidateUserId}:${new Date().toISOString().slice(0, 10)}`,
+    })
 
     return NextResponse.json({
       success: true,

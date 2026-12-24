@@ -19,12 +19,15 @@ const CERTIFIER_API_VERSION = process.env.CERTIFIER_API_VERSION ?? "2022-10-26";
  *      is kept so the delete can be retried manually.
  *
  * Never throws: a revocation problem must not fail the candidate's evaluation.
+ * Returns whether an earlier credential was revoked in our DB (Spec 23 uses
+ * this to tell the candidate; a failed Certifier delete still counts).
  */
 export async function revokeSupersededCredential(
   admin: SupabaseClient,
   params: { userId: string; simulationSlug: string; sessionId: string; sessionStartedAt: string | null },
-): Promise<void> {
+): Promise<{ revoked: boolean }> {
   const { userId, simulationSlug, sessionId, sessionStartedAt } = params;
+  let revoked = false;
   try {
     const { data: row, error } = await admin
       .from("credential_issuances")
@@ -35,14 +38,14 @@ export async function revokeSupersededCredential(
 
     if (error) {
       console.error("[revokeSupersededCredential] lookup failed", { userId, simulationSlug, error: error.message });
-      return;
+      return { revoked };
     }
-    if (!row || row.status !== "issued") return;
+    if (!row || row.status !== "issued") return { revoked };
 
     const belongsToEarlierAttempt = row.session_id
       ? row.session_id !== sessionId
       : !!sessionStartedAt && row.issued_at < sessionStartedAt;
-    if (!belongsToEarlierAttempt) return;
+    if (!belongsToEarlierAttempt) return { revoked };
 
     const { error: updateError } = await admin
       .from("credential_issuances")
@@ -53,15 +56,16 @@ export async function revokeSupersededCredential(
       console.error("[revokeSupersededCredential] DB revoke failed", {
         userId, simulationSlug, issuanceId: row.id, error: updateError.message,
       });
-      return;
+      return { revoked };
     }
+    revoked = true;
 
     const certifierKey = process.env.CERTIFIER_API_KEY;
     if (!row.certifier_credential_id || !certifierKey) {
       console.warn("[revokeSupersededCredential] skipped Certifier delete (no credential id or API key)", {
         issuanceId: row.id,
       });
-      return;
+      return { revoked };
     }
 
     const abort = new AbortController();
@@ -95,4 +99,5 @@ export async function revokeSupersededCredential(
       userId, simulationSlug, err: err instanceof Error ? err.message : String(err),
     });
   }
+  return { revoked };
 }

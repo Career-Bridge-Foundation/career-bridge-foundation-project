@@ -23,6 +23,7 @@ const SENT_STATUSES = ['sent', 'delivered', 'delayed', 'bounced', 'complained']
 export type DeliveryRow = {
   id: string
   event_id: string
+  notification_id: string | null
   recipient_user_id: string | null
   recipient_email: string | null
   partner_id: string | null
@@ -112,6 +113,18 @@ async function overDailyCap(row: DeliveryRow, email: string): Promise<boolean> {
   return (count ?? 0) >= DAILY_CAP
 }
 
+async function alreadySeen(row: DeliveryRow): Promise<boolean> {
+  // The inbox item linked to this email was read (from the bell, the inbox
+  // or the page itself via markSubjectSeen), so the email has nothing new.
+  if (!row.notification_id) return false
+  const { data } = await supabaseServer
+    .from('notifications')
+    .select('read_at')
+    .eq('id', row.notification_id)
+    .maybeSingle()
+  return !!data?.read_at
+}
+
 async function emailSwitchedOff(row: DeliveryRow): Promise<boolean> {
   // A person may unsubscribe between notify() and the send.
   if (row.mandatory || !row.recipient_user_id) return false
@@ -151,6 +164,10 @@ async function processDelivery(
     if (suppression.suppressed) {
       await finish(row, { status: 'suppressed', last_error: suppression.reason })
       return { id: row.id, status: 'suppressed', error: suppression.reason }
+    }
+    if (def.skipEmailIfSeen && (await alreadySeen(row))) {
+      await finish(row, { status: 'skipped', last_error: 'seen in app' })
+      return { id: row.id, status: 'skipped', error: 'seen' }
     }
     if (await emailSwitchedOff(row)) {
       await finish(row, { status: 'skipped', last_error: 'switched off by recipient' })

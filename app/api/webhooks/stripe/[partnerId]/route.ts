@@ -3,6 +3,39 @@ import Stripe from 'stripe'
 import { supabaseServer } from '@/lib/supabase/server'
 import { getPricingRegion, type PricingRegion } from '@/lib/entitlement/pricingRegion'
 import { PACKS, type Pack } from '@/lib/payments/packs'
+import { notify } from '@/lib/notifications'
+import { userIdsForPortfolios } from '@/lib/notifications/context'
+
+// Spec 23: payments.purchase_completed / purchase_failed. Keyed on the
+// Stripe Checkout session, so a redelivered webhook is one notification.
+// Never throws (notify() doesn't), so it can't turn a 200 into a retry.
+async function notifyPurchase(
+  eventKey: 'payments.purchase_completed' | 'payments.purchase_failed',
+  session: Stripe.Checkout.Session,
+  partnerId: string,
+) {
+  const candidateId = session.client_reference_id
+  const pack = session.metadata?.pack as Pack | undefined
+  if (!candidateId || !pack || !PACKS[pack]) return
+  const userId = (await userIdsForPortfolios([candidateId])).get(candidateId)
+  if (!userId) return
+  let amount: string | null = null
+  if (session.amount_total != null && session.currency) {
+    try {
+      amount = new Intl.NumberFormat('en-GB', { style: 'currency', currency: session.currency.toUpperCase() }).format(session.amount_total / 100)
+    } catch {
+      amount = null
+    }
+  }
+  await notify({
+    eventKey,
+    recipients: [{ userId }],
+    partnerId,
+    subject: { type: 'stripe_checkout_session', id: session.id },
+    payload: { packLabel: PACKS[pack].label, credits: PACKS[pack].credits, amount },
+    dedupeKey: `${eventKey}:${session.id}`,
+  })
+}
 
 export const runtime = 'nodejs'
 
@@ -51,6 +84,7 @@ export async function POST(
   if (event.type === 'checkout.session.async_payment_failed') {
     const failed = event.data.object as Stripe.Checkout.Session
     console.warn(`[webhooks/stripe] async payment failed — session ${failed.id}, candidate ${failed.client_reference_id ?? 'unknown'}`)
+    if (failed.metadata?.partner_id === partnerId) await notifyPurchase('payments.purchase_failed', failed, partnerId)
     return NextResponse.json({ received: true })
   }
   if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') {
@@ -220,6 +254,7 @@ export async function POST(
       .maybeSingle()
 
     if (existingLedgerRow) {
+      await notifyPurchase('payments.purchase_completed', session, partnerId)
       return NextResponse.json({ received: true, note: 'already processed' })
     }
 
@@ -275,5 +310,6 @@ export async function POST(
     return NextResponse.json({ error: 'Database write failed' }, { status: 500 })
   }
 
+  await notifyPurchase('payments.purchase_completed', session, partnerId)
   return NextResponse.json({ received: true })
 }

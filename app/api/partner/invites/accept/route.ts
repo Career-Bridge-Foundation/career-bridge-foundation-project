@@ -6,6 +6,7 @@ import { isCrossOrgHijack } from '@/lib/auth/assertNoCrossOrgHijack'
 import { elevateUser } from '@/lib/auth/elevateUser'
 import { defaultPermissionsFor } from '@/lib/auth/permissions'
 import { checkRateLimit } from '@/lib/rate-limit'
+import { memberDisplayName, notifyPartnerTeamChange } from '@/lib/notifications/lifecycle'
 
 export const runtime = 'nodejs'
 
@@ -255,6 +256,19 @@ export async function POST(request: Request) {
       await supabaseServer.from('reviewer_disciplines').insert(
         invite.pending_disciplines.map((d: string) => ({ reviewer_id: targetUserId, discipline: d }))
       )
+    }
+
+    // Spec 23: partner.team_member_joined to the partner's other admins.
+    // Staff invites (partner_id null) have no partner team to tell.
+    if (invite.partner_id) {
+      await notifyPartnerTeamChange({
+        eventKey: 'partner.team_member_joined',
+        partnerId: invite.partner_id,
+        memberUserId: targetUserId,
+        memberName: await memberDisplayName(targetUserId, targetEmail),
+        role: invite.role,
+        changeId: `invite:${invite.id}`,
+      })
     }
 
     return NextResponse.json({

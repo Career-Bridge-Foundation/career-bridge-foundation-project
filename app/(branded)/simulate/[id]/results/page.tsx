@@ -860,6 +860,14 @@ export default function ResultsPage() {
           setResult(data);
           setLoading(false);
 
+          // Spec 23 AC15: the candidate is looking at their results, so the
+          // held "results ready" email is dropped and the inbox item read.
+          void fetch("/api/notifications/seen", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ subjectType: "simulation_session", subjectId: sessionId }),
+          }).catch(() => {});
+
           // Check for an existing credential issuance
           const supabase = createClient();
           const { data: { user } } = await supabase.auth.getUser();

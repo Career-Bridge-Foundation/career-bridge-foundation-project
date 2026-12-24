@@ -64,13 +64,16 @@ export function resolveChannel(args: {
   eventChannels: Channel[]
   userPrefs: PreferenceRow[] | undefined
   partnerDisabled: CategoryKey[]
+  /** The event's own default (registry defaultOn), if it has one. */
+  eventDefaultOn?: Channel[]
 }): boolean {
-  const { category, channel, eventChannels, userPrefs, partnerDisabled } = args
+  const { category, channel, eventChannels, userPrefs, partnerDisabled, eventDefaultOn } = args
   if (!eventChannels.includes(channel)) return false
   if (isMandatory(category, channel)) return true
   if (partnerDisabled.includes(category)) return false
   const row = userPrefs?.find((p) => p.category === category && p.channel === channel)
   if (row) return row.enabled && !(channel === 'email' && row.digest === 'off')
+  if (eventDefaultOn) return channel !== 'push' && eventDefaultOn.includes(channel)
   return defaultEnabled(category, channel)
 }
 

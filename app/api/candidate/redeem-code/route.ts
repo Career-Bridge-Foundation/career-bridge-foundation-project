@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient, supabaseServer } from '@/lib/supabase/server'
+import { notify } from '@/lib/notifications'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { normalizeCodeInput } from '@/lib/entitlement/sponsorCode'
 
@@ -192,6 +193,16 @@ export async function POST(request: Request) {
       // Credits ARE in the ledger. Redemption record is bookkeeping — log and continue.
       console.error('[candidate/redeem-code] redemption record failed (credits granted)', redemptionError)
     }
+
+    await notify({
+      eventKey: 'payments.credits_added',
+      recipients: [{ userId: user.id }],
+      partnerId,
+      subject: { type: 'sponsor_code', id: sponsorCode.id as string },
+      payload: { credits: creditsGranted, source: 'sponsor_code' },
+      // One code can be redeemed once per candidate (code_redemptions).
+      dedupeKey: `payments.credits_added:code:${sponsorCode.id}:${portfolio.id}`,
+    })
 
     return NextResponse.json({ ok: true, credits_granted: creditsGranted })
   } catch (err) {

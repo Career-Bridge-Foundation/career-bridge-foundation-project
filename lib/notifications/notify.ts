@@ -154,6 +154,7 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
       eventChannels: def.channels,
       userPrefs: prefs.get(r.userId),
       partnerDisabled,
+      eventDefaultOn: def.defaultOn,
     })
   }
 
@@ -186,7 +187,11 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
   }
 
   // ── 4. Delivery rows (email) ─────────────────────────────
-  const scheduledFor = input.scheduledFor ? new Date(input.scheduledFor) : new Date()
+  // An event may hold its email back (e.g. results: only email if the page
+  // isn't seen within 10 minutes). In-app items are never delayed.
+  const scheduledFor = input.scheduledFor
+    ? new Date(input.scheduledFor)
+    : new Date(Date.now() + (def.emailDelayMinutes ?? 0) * 60_000)
   const later = scheduledFor.getTime() > Date.now() + 5_000
   const emailRecipients = def.email ? recipients.filter((r) => allows(r, 'email')) : []
   let deliveryIds: string[] = []

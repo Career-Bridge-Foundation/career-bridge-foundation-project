@@ -549,6 +549,18 @@ export function DebriefModal({ open, sessionId, onClose, candidateName, verdictB
   const vapiCallIdRef = useRef<string | null>(null);
   const callEndedCleanlyRef = useRef(false);
 
+  // Spec 23 AC15 (debrief.ready): once the candidate is looking at the
+  // summary, the held "your debrief is ready" email has nothing to add.
+  const reviewingDebriefId = flowState === "reviewing" ? debrief?.id ?? null : null;
+  useEffect(() => {
+    if (!reviewingDebriefId) return;
+    void fetch("/api/notifications/seen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subjectType: "debrief", subjectId: reviewingDebriefId }),
+    }).catch(() => {});
+  }, [reviewingDebriefId]);
+
   // Initialise VAPI once on mount
   useEffect(() => {
     import("@vapi-ai/web").then(({ default: Vapi }) => {

@@ -25,8 +25,23 @@ import {
 import { ensurePortfolioProfile } from '@/lib/portfolio/ensureProfile'
 import { recordAcceptanceForActiveVersions } from '@/lib/terms/recordAcceptanceForActiveVersions'
 import { getPartnerDisciplineRange, isInRange } from '@/lib/partners/disciplineRange'
+import { notify } from '@/lib/notifications'
 
 export const runtime = 'nodejs'
+
+// Spec 23: account.welcome, once per person ever (the dedupe key makes a
+// second redemption or activation a no-op). notify() never throws and
+// sends after the response, so awaiting it only covers its database writes.
+async function sendWelcome(userId: string, partnerId: string | null, firstName: string | null) {
+  await notify({
+    eventKey: 'account.welcome',
+    recipients: [{ userId }],
+    partnerId,
+    subject: { type: 'user', id: userId },
+    payload: { firstName },
+    dedupeKey: `account.welcome:${userId}`,
+  })
+}
 
 export async function POST(request: Request) {
   try {
@@ -256,6 +271,8 @@ export async function POST(request: Request) {
       ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
       userAgent: request.headers.get('user-agent'),
     })
+
+    await sendWelcome(user.id, row.partner_id as string, displayName.split(/\s+/)[0] || null)
 
     // 11. SUCCESS
     return NextResponse.json({

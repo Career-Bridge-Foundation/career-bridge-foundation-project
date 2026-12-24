@@ -1,0 +1,127 @@
+import { absoluteUrl } from '../brand'
+import type { EmailCtx, EmailRender, InAppContent } from './types'
+
+// Spec 23 sections 7.2 and 7.3, Slice 2: mentors and partner admins.
+// Candidate names are shown in-app only (the inbox is private to its
+// owner); emails here are about the recipient's own access or programme.
+
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+// ── mentoring.candidate_assigned ─────────────────────────────
+
+export type CandidateAssignedPayload = { candidateName: string }
+
+export function candidateAssignedInApp(p: CandidateAssignedPayload): InAppContent {
+  return { title: `${p.candidateName} has been assigned to you`, body: 'You can now see their simulations and results.', actionUrl: '/mentor' }
+}
+
+// ── mentoring.discipline_granted / revoked ───────────────────
+
+export type MentorDisciplinePayload = { discipline: string }
+
+export function mentorDisciplineGrantedInApp(p: MentorDisciplinePayload): InAppContent {
+  return { title: `You can now mentor ${p.discipline}`, actionUrl: '/mentor' }
+}
+
+export function mentorDisciplineRevokedInApp(p: MentorDisciplinePayload): InAppContent {
+  return { title: `You no longer mentor ${p.discipline}`, body: 'Candidates in this discipline are no longer shown to you.', actionUrl: '/mentor' }
+}
+
+// ── review_queue.submission_evaluated ────────────────────────
+
+export type SubmissionEvaluatedPayload = { candidateName: string; simulationTitle: string }
+
+export function submissionEvaluatedInApp(p: SubmissionEvaluatedPayload): InAppContent {
+  return {
+    title: `${p.candidateName}'s ${p.simulationTitle} results are in`,
+    body: 'Their evaluation is ready to review.',
+    actionUrl: '/mentor',
+  }
+}
+
+// ── partner.team_member_joined / removed ─────────────────────
+
+export type TeamMemberPayload = { memberName: string; roleLabel: string }
+
+export function teamMemberJoinedInApp(p: TeamMemberPayload): InAppContent {
+  return { title: `${p.memberName} joined your team as ${p.roleLabel}`, actionUrl: '/partner/team' }
+}
+
+export function teamMemberRemovedInApp(p: TeamMemberPayload): InAppContent {
+  return { title: `${p.memberName} was removed from your team`, actionUrl: '/partner/team' }
+}
+
+/** Sent to the person removed. They may already have lost access, so email only. */
+export type RemovedFromTeamPayload = { roleLabel: string }
+
+export function removedFromTeamEmail(p: RemovedFromTeamPayload, { brand }: EmailCtx): EmailRender {
+  return {
+    kind: 'layout',
+    reason: `You received this because your ${p.roleLabel.toLowerCase()} access to ${brand.name} changed. This is a service message about your account.`,
+    content: {
+      subject: `Your ${brand.name} access has ended`,
+      preheader: `You're no longer a ${p.roleLabel.toLowerCase()} for ${brand.name}.`,
+      heading: `Your ${brand.name} access has ended`,
+      blocks: [
+        { kind: 'p', text: `${brand.name} has removed you as a ${p.roleLabel.toLowerCase()}, so you can no longer open their console.` },
+        { kind: 'p', text: `If you think this is a mistake, reply to this email to contact ${brand.name}.` },
+      ],
+    },
+  }
+}
+
+// ── partner.discipline_changed ───────────────────────────────
+
+export type PartnerDisciplinePayload = {
+  added: string[]
+  removed: string[]
+  /** Candidates whose access ended because of the removal. */
+  affectedCandidates: number
+}
+
+function disciplineSummary(p: PartnerDisciplinePayload): string {
+  const parts: string[] = []
+  if (p.added.length) parts.push(`${list(p.added)} added`)
+  if (p.removed.length) parts.push(`${list(p.removed)} removed`)
+  return parts.join('; ')
+}
+
+export function partnerDisciplineEmail(p: PartnerDisciplinePayload, { brand }: EmailCtx): EmailRender {
+  const url = absoluteUrl(brand.appUrl, '/partner')
+  return {
+    kind: 'layout',
+    reason: 'You received this because you are a partner admin and the disciplines offered to your programme changed.',
+    content: {
+      subject: 'Your programme disciplines have changed',
+      preheader: disciplineSummary(p),
+      heading: 'Your programme disciplines have changed',
+      blocks: [
+        {
+          kind: 'details',
+          rows: [
+            ...(p.added.length ? [{ label: 'Added', value: list(p.added) }] : []),
+            ...(p.removed.length ? [{ label: 'Removed', value: list(p.removed) }] : []),
+          ],
+        },
+        ...(p.removed.length
+          ? [{
+              kind: 'p' as const,
+              text: p.affectedCandidates
+                ? `${p.affectedCandidates} candidate${p.affectedCandidates === 1 ? '' : 's'} lost access to the removed discipline${p.removed.length > 1 ? 's' : ''} and ${p.affectedCandidates === 1 ? 'has' : 'have'} been told. Results and credentials they already earned are kept.`
+                : 'No candidates had access to the removed disciplines.',
+            }]
+          : []),
+        { kind: 'note', text: 'Questions about your programme? Reply to this email.' },
+      ],
+      cta: { label: 'Open your partner console', url },
+    },
+  }
+}
+
+export function partnerDisciplineInApp(p: PartnerDisciplinePayload): InAppContent {
+  return {
+    title: 'Your programme disciplines have changed',
+    body: disciplineSummary(p) + (p.affectedCandidates ? `. ${p.affectedCandidates} candidate${p.affectedCandidates === 1 ? '' : 's'} affected.` : '.'),
+    actionUrl: '/partner',
+  }
+}
