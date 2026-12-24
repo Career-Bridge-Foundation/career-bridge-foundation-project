@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireSuperAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { generateInviteToken, hashInviteToken } from '@/lib/partners/inviteToken'
-import { sendInvitationEmail } from '@/lib/email/invitations'
+import { notify } from '@/lib/notifications'
 import { slugify } from '@/lib/slugify'
 import { partnerAppUrl } from '@/lib/partners/branding'
 
@@ -109,19 +109,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // 3. Best-effort email — a send failure leaves a valid pending invite.
+    // 3. Email via notify() (Spec 23): recorded before sending and retried by
+    // the sweep, so a send failure still leaves a valid pending invite.
     const baseUrl = partnerAppUrl(partner.subdomain, appUrl)
-    try {
-      await sendInvitationEmail({
-        to: invitedEmail,
+    const tokenHash = hashInviteToken(token)
+    const sent = await notify({
+      eventKey: 'partner.invited',
+      recipients: [{ email: invitedEmail }],
+      partnerId: partner.id,
+      actorUserId: ctx.userId,
+      subject: { type: 'partner_invite', id: tokenHash },
+      payload: {
         inviteUrl: `${baseUrl}/accept-invite?token=${token}`,
-        partnerId: partner.id,
         partnerName: partner.name,
         expiresInDays: INVITE_TTL_DAYS,
-      })
-    } catch (e) {
-      console.error('[admin/partner-invites] email send failed (invite persisted)', e)
-    }
+      },
+      dedupeKey: `partner.invited:${tokenHash}`,
+    })
+    if (sent.error) console.error('[admin/partner-invites] invite notification failed (invite persisted)', sent.error)
 
     return NextResponse.json({
       success: true,

@@ -199,14 +199,25 @@ export async function middleware(request: NextRequest) {
   // Public legal pages (e.g. /legal/terms) must be readable by every role and
   // by a candidate who has not yet accepted — they are the text being accepted.
   const isLegalPath = pathname.startsWith('/legal')
-  const isSharedPath = isAuthPath || isAccountPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath
+  // Spec 23 notifications: every role's bell and inbox call /api/notifications
+  // (each console's inbox page lives inside that console), and an unsubscribe
+  // link must work for whoever clicks it. Both are only ever the caller's own
+  // data (RLS / signed token), so they are exempt from dashboard isolation and
+  // from the terms gate (the inbox carries the "accept new terms" notice).
+  const isNotificationsApiPath = pathname.startsWith('/api/notifications')
+  const isUnsubscribePath = pathname.startsWith('/unsubscribe') || pathname.startsWith('/api/unsubscribe')
+  const isSharedPath =
+    isAuthPath || isAccountPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath ||
+    isNotificationsApiPath || isUnsubscribePath
   // Deliberately narrower than isSharedPath: /account is NOT exempt from the
   // candidate acceptance gate below. Spec 19 requires "no catalogue, practice
   // OR PROFILE data from any route" until both documents are accepted — the
   // broader isSharedPath (built for the dashboard-isolation guard above,
   // where /account legitimately needs to stay reachable for every role) would
   // have let a gated candidate keep reading/editing /account/profile.
-  const isAcceptanceGateExempt = isAuthPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath
+  const isAcceptanceGateExempt =
+    isAuthPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath ||
+    isNotificationsApiPath || isUnsubscribePath
 
   const DASHBOARD_ONLY_PATHS: Record<string, string> = {
     reviewer: '/reviewer',
@@ -218,7 +229,11 @@ export async function middleware(request: NextRequest) {
   if (user && !isSharedPath) {
     const role = await getRole()
     const ownDashboard = DASHBOARD_ONLY_PATHS[role]
-    if (ownDashboard && !pathname.startsWith(ownDashboard) && !pathname.startsWith(`/api${ownDashboard}`)) {
+    // A content developer's inbox lives at /admin/notifications (outside
+    // /admin/simulations). Only the inbox page itself: the delivery log and
+    // suppressions under it are admin-only (requireAdmin on page and API).
+    const isOwnStaffInbox = role === 'content_developer' && pathname === '/admin/notifications'
+    if (ownDashboard && !isOwnStaffInbox && !pathname.startsWith(ownDashboard) && !pathname.startsWith(`/api${ownDashboard}`)) {
       const url = request.nextUrl.clone()
       url.pathname = ownDashboard
       url.search = ''

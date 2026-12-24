@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useBranding } from "@/components/branding/BrandingProvider";
 import { isPartnerSubdomainLabel } from "@/lib/partners/branding";
 import type { User } from "@supabase/supabase-js";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { EmailBouncingBanner } from "@/components/notifications/EmailBouncingBanner";
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "evidentize.io";
 
@@ -217,6 +219,7 @@ export function Header({
         {!ready ? null : user ? (
           /* Logged-in state — avatar dropdown */
           <div className="hidden md:flex items-center gap-2 lg:gap-4">
+            <NotificationBell inboxHref="/notifications" tone={isSolid ? "light" : "dark"} />
             <div className="relative" ref={dropdownRef}>
               <button
                 onClick={() => setDropdownOpen((v) => !v)}
@@ -342,6 +345,14 @@ export function Header({
               Sign Up
             </a>
           </div>
+        )}
+
+        {ready && user && (
+          <NotificationBell
+            inboxHref="/notifications"
+            tone={isSolid ? "light" : "dark"}
+            className="md:hidden ml-auto mr-1"
+          />
         )}
 
         <button
@@ -474,6 +485,7 @@ export function Header({
           )}
         </div>
       </div>
+      {ready && user && <EmailBouncingBanner supportHref={resolveHref(supportHref)} />}
     </header>
   );
 }

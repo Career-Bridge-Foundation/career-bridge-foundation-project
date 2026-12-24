@@ -1,0 +1,243 @@
+import { supabaseServer } from '@/lib/supabase/server'
+import { getEventDef, senderFor } from './registry'
+import { resolveBrand, type Brand } from './brand'
+import { sendNotificationEmail } from './channels/email'
+import { checkSuppression } from './suppression'
+import { NonRetryableRenderError } from './templates/auth'
+import { raiseOpsAlert } from './ops'
+import { unseal } from './seal'
+
+// Spec 23 section 5.4: claims due deliveries and sends them.
+//   Retries:      1, 5, 30 and 120 minutes, then 'failed'.
+//   Idempotency:  the delivery id is the Resend Idempotency-Key.
+//   Concurrency:  claim_notification_deliveries() uses FOR UPDATE SKIP LOCKED.
+//   Batch size:   50 per sweep.
+//   Daily cap:    at most 3 non-mandatory emails per recipient per rolling
+//                 24 hours. Slice 1 has no digests, so excess is skipped.
+
+const BACKOFF_MINUTES = [1, 5, 30, 120]
+const MAX_ATTEMPTS = BACKOFF_MINUTES.length + 1
+const DAILY_CAP = 3
+const SENT_STATUSES = ['sent', 'delivered', 'delayed', 'bounced', 'complained']
+
+export type DeliveryRow = {
+  id: string
+  event_id: string
+  recipient_user_id: string | null
+  recipient_email: string | null
+  partner_id: string | null
+  channel: 'email' | 'push'
+  event_key: string
+  category: string
+  mandatory: boolean
+  template_key: string
+  render_params: Record<string, unknown>
+  retryable: boolean
+  attempt_count: number
+  created_at: string
+}
+
+export type DispatchOutcome = {
+  id: string
+  status: 'sent' | 'queued' | 'failed' | 'suppressed' | 'skipped'
+  error?: string
+}
+
+type Caches = {
+  emails: Map<string, string | null>
+  brands: Map<string, Promise<Brand>>
+}
+
+export async function dispatchDeliveries(args: {
+  ids?: string[]
+  limit?: number
+  transient?: Record<string, unknown>
+} = {}): Promise<DispatchOutcome[]> {
+  const { data, error } = await supabaseServer.rpc('claim_notification_deliveries', {
+    p_limit: args.limit ?? 50,
+    p_ids: args.ids ?? null,
+  })
+  if (error) throw new Error(`claim_notification_deliveries: ${error.message}`)
+
+  const rows = (data ?? []) as DeliveryRow[]
+  const caches: Caches = { emails: new Map(), brands: new Map() }
+  const outcomes: DispatchOutcome[] = []
+  // Small concurrency: fast enough for 50 rows inside the time limit,
+  // gentle on Resend's rate limit.
+  for (let i = 0; i < rows.length; i += 5) {
+    const batch = rows.slice(i, i + 5)
+    outcomes.push(...(await Promise.all(batch.map((row) => processDelivery(row, caches, args.transient)))))
+  }
+  return outcomes
+}
+
+async function finish(row: DeliveryRow, patch: Record<string, unknown>): Promise<void> {
+  const { error } = await supabaseServer.from('notification_deliveries').update(patch).eq('id', row.id)
+  if (error) console.error('[dispatch] status update failed', row.id, error.message)
+}
+
+async function recipientEmail(row: DeliveryRow, caches: Caches): Promise<string | null> {
+  if (row.recipient_email) return row.recipient_email
+  if (!row.recipient_user_id) return null
+  if (caches.emails.has(row.recipient_user_id)) return caches.emails.get(row.recipient_user_id)!
+  const { data } = await supabaseServer.auth.admin.getUserById(row.recipient_user_id)
+  const email = data?.user?.email ?? null
+  caches.emails.set(row.recipient_user_id, email)
+  return email
+}
+
+function brandFor(partnerId: string | null, caches: Caches): Promise<Brand> {
+  const key = partnerId ?? 'neutral'
+  let p = caches.brands.get(key)
+  if (!p) {
+    p = resolveBrand(partnerId)
+    caches.brands.set(key, p)
+  }
+  return p
+}
+
+async function overDailyCap(row: DeliveryRow, email: string): Promise<boolean> {
+  if (row.mandatory) return false
+  const since = new Date(Date.now() - 86_400_000).toISOString()
+  let q = supabaseServer
+    .from('notification_deliveries')
+    .select('id', { count: 'exact', head: true })
+    .eq('channel', 'email')
+    .eq('mandatory', false)
+    .in('status', SENT_STATUSES)
+    .gte('created_at', since)
+    .neq('id', row.id)
+  q = row.recipient_user_id ? q.eq('recipient_user_id', row.recipient_user_id) : q.ilike('recipient_email', email)
+  const { count } = await q
+  return (count ?? 0) >= DAILY_CAP
+}
+
+async function emailSwitchedOff(row: DeliveryRow): Promise<boolean> {
+  // A person may unsubscribe between notify() and the send.
+  if (row.mandatory || !row.recipient_user_id) return false
+  const { data } = await supabaseServer
+    .from('notification_preferences')
+    .select('enabled, digest')
+    .eq('user_id', row.recipient_user_id)
+    .eq('category', row.category)
+    .eq('channel', 'email')
+    .maybeSingle()
+  return !!data && (data.enabled === false || data.digest === 'off')
+}
+
+async function processDelivery(
+  row: DeliveryRow,
+  caches: Caches,
+  transient: Record<string, unknown> | undefined,
+): Promise<DispatchOutcome> {
+  try {
+    const def = getEventDef(row.event_key)
+    if (!def?.email) {
+      await finish(row, { status: 'failed', last_error: `no email template for ${row.event_key}` })
+      return { id: row.id, status: 'failed', error: 'no template' }
+    }
+    if (row.channel !== 'email') {
+      await finish(row, { status: 'skipped', last_error: 'push is not available yet (Spec 23 Slice 5)' })
+      return { id: row.id, status: 'skipped' }
+    }
+
+    const email = await recipientEmail(row, caches)
+    if (!email) {
+      await finish(row, { status: 'failed', last_error: 'recipient has no email address' })
+      return { id: row.id, status: 'failed', error: 'no address' }
+    }
+
+    const suppression = await checkSuppression({ email, category: row.category, mandatory: row.mandatory })
+    if (suppression.suppressed) {
+      await finish(row, { status: 'suppressed', last_error: suppression.reason })
+      return { id: row.id, status: 'suppressed', error: suppression.reason }
+    }
+    if (await emailSwitchedOff(row)) {
+      await finish(row, { status: 'skipped', last_error: 'switched off by recipient' })
+      return { id: row.id, status: 'skipped' }
+    }
+    if (await overDailyCap(row, email)) {
+      await finish(row, { status: 'skipped', last_error: 'daily_cap' })
+      return { id: row.id, status: 'skipped', error: 'daily_cap' }
+    }
+
+    const brand = await brandFor(senderFor(def, row.render_params) === 'neutral' ? null : row.partner_id, caches)
+
+    let rendered
+    try {
+      // Sealed secrets (seal.ts) and in-memory values join the stored params.
+      const { _sealed, ...stored } = row.render_params as Record<string, unknown> & { _sealed?: string }
+      const params = { ...stored, ...(typeof _sealed === 'string' ? unseal(_sealed) : {}), ...(transient ?? {}) }
+      rendered = def.email(params, { brand }, transient)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      await finish(row, { status: 'failed', last_error: `render: ${message}` })
+      if (row.mandatory) await onMandatoryFailure(row)
+      return { id: row.id, status: 'failed', error: err instanceof NonRetryableRenderError ? message : `render: ${message}` }
+    }
+
+    const result = await sendNotificationEmail({ row, to: email, brand, rendered })
+
+    if (result.ok) {
+      await finish(row, {
+        status: 'sent',
+        provider_message_id: result.id,
+        sender_domain: brand.senderDomain,
+        last_error: null,
+        next_attempt_at: null,
+      })
+      return { id: row.id, status: 'sent' }
+    }
+
+    const canRetry = result.retryable && row.retryable && row.attempt_count < MAX_ATTEMPTS
+    if (canRetry) {
+      const minutes = BACKOFF_MINUTES[Math.min(row.attempt_count, BACKOFF_MINUTES.length) - 1] ?? 1
+      await finish(row, {
+        status: 'queued',
+        next_attempt_at: new Date(Date.now() + minutes * 60_000).toISOString(),
+        last_error: result.error,
+      })
+      return { id: row.id, status: 'queued', error: result.error }
+    }
+
+    await finish(row, { status: 'failed', last_error: result.error })
+    if (row.mandatory) await onMandatoryFailure(row)
+    return { id: row.id, status: 'failed', error: result.error }
+  } catch (err) {
+    // Unexpected (DB down mid-send): put it back for the sweep.
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[dispatch] unexpected error', row.id, message)
+    const retry = row.retryable && row.attempt_count < MAX_ATTEMPTS
+    await finish(row, retry
+      ? { status: 'queued', next_attempt_at: new Date(Date.now() + 60_000).toISOString(), last_error: message }
+      : { status: 'failed', last_error: message })
+    return { id: row.id, status: retry ? 'queued' : 'failed', error: message }
+  }
+}
+
+async function onMandatoryFailure(row: DeliveryRow): Promise<void> {
+  // Never alert about an alert.
+  if (row.event_key.startsWith('ops.')) return
+  const hour = new Date().toISOString().slice(0, 13)
+  const since = new Date(Date.now() - 3_600_000).toISOString()
+  const [{ count: failed }, { count: attempted }, { count: mandatoryFailed }] = await Promise.all([
+    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true })
+      .eq('status', 'failed').gte('updated_at', since),
+    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true })
+      .in('status', [...SENT_STATUSES, 'failed']).gte('updated_at', since),
+    supabaseServer.from('notification_deliveries').select('id', { count: 'exact', head: true })
+      .eq('status', 'failed').eq('mandatory', true).gte('updated_at', since),
+  ])
+  await raiseOpsAlert(
+    'ops.delivery_failures',
+    {
+      windowLabel: 'last hour',
+      failed: failed ?? 0,
+      attempted: attempted ?? 0,
+      ratePct: attempted ? Math.round(((failed ?? 0) / attempted) * 1000) / 10 : 0,
+      mandatoryFailed: mandatoryFailed ?? 1,
+      trigger: 'mandatory',
+    },
+    `ops.delivery_failures:mandatory:${hour}`,
+  )
+}

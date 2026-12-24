@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { supabaseServer } from '@/lib/supabase/server';
-import { resolvePartnerSender } from '@/lib/email/sender';
 import { sendEmail } from '@/lib/email/send';
-import { renderAuthHookEmail, authEmailSubject } from '@/lib/email/templates/auth-hook';
+import { notify } from '@/lib/notifications';
+import { resolveBrand } from '@/lib/notifications/brand';
+import { verifyStandardWebhook } from '@/lib/notifications/signatures';
+import { authEmail, authEventKey } from '@/lib/notifications/templates/auth';
 
 export const runtime = 'nodejs';
-
-// Requests older than this are rejected even with a valid signature — caps
-// the window a captured/replayed payload could be reused in.
-const TIMESTAMP_TOLERANCE_SECONDS = 300;
 
 /**
  * Supabase Auth "Send Email" hook — replaces Supabase's own (single,
@@ -25,28 +23,6 @@ const TIMESTAMP_TOLERANCE_SECONDS = 300;
  * be deployed and smoke-tested BEFORE the hook is switched on in the
  * Supabase Dashboard (Authentication -> Hooks -> Send Email hook).
  */
-function verifySignature(payload: string, id: string, timestamp: string, signatureHeader: string, secret: string): boolean {
-  const secretBytes = Buffer.from(secret.replace(/^v1,/, '').replace(/^whsec_/, ''), 'base64');
-  const signedContent = `${id}.${timestamp}.${payload}`;
-  const expected = createHmac('sha256', secretBytes).update(signedContent).digest('base64');
-
-  // webhook-signature can carry multiple space-separated "v1,<base64sig>" values.
-  const candidates = signatureHeader
-    .split(' ')
-    .map((part) => part.split(',')[1])
-    .filter((v): v is string => Boolean(v));
-
-  return candidates.some((candidate) => {
-    try {
-      const a = Buffer.from(candidate, 'base64');
-      const b = Buffer.from(expected, 'base64');
-      return a.length === b.length && timingSafeEqual(a, b);
-    } catch {
-      return false;
-    }
-  });
-}
-
 function hookError(httpCode: number, message: string) {
   // Shape Supabase's Auth Hooks expect on failure.
   return NextResponse.json({ error: { http_code: httpCode, message } }, { status: httpCode });
@@ -118,21 +94,20 @@ export async function POST(request: Request) {
   }
 
   const payload = await request.text();
-  const id = request.headers.get('webhook-id');
-  const timestamp = request.headers.get('webhook-timestamp');
-  const signature = request.headers.get('webhook-signature');
-
-  if (!id || !timestamp || !signature) {
-    return hookError(401, 'missing webhook signature headers');
-  }
-
-  const tsSeconds = Number(timestamp);
-  if (!Number.isFinite(tsSeconds) || Math.abs(Date.now() / 1000 - tsSeconds) > TIMESTAMP_TOLERANCE_SECONDS) {
-    return hookError(401, 'stale webhook timestamp');
-  }
-
-  if (!verifySignature(payload, id, timestamp, signature, secret)) {
-    return hookError(401, 'invalid webhook signature');
+  const webhookId = request.headers.get('webhook-id');
+  const verified = verifyStandardWebhook({
+    payload,
+    id: webhookId,
+    timestamp: request.headers.get('webhook-timestamp'),
+    signatureHeader: request.headers.get('webhook-signature'),
+    secret,
+  });
+  if (!verified.ok) {
+    const message =
+      verified.reason === 'missing_headers' ? 'missing webhook signature headers'
+      : verified.reason === 'stale_timestamp' ? 'stale webhook timestamp'
+      : 'invalid webhook signature';
+    return hookError(401, message);
   }
 
   let body: HookPayload;
@@ -151,30 +126,51 @@ export async function POST(request: Request) {
   try {
     const metadata = user.user_metadata ?? {};
     const partnerId = await resolvePartnerIdForUser(user.id, metadata);
-    const sender = await resolvePartnerSender(partnerId);
-
     const actionType = emailData.email_action_type;
-    const confirmationUrl = buildConfirmationUrl(emailData);
+    const transient = { confirmationUrl: buildConfirmationUrl(emailData), otpCode: emailData.token ?? null };
 
-    const html = renderAuthHookEmail({
-      actionType,
-      confirmationUrl,
-      otpCode: emailData.token ?? null,
-      senderName: sender.partnerName,
-      logoUrl: sender.logoUrl,
-      accentColor: sender.accentColor,
+    // Spec 23: through notify(), sent inline so Supabase gets a real
+    // success or failure. Only actionType is stored; the link and code are
+    // single-use secrets passed in memory (decision 11), so these deliveries
+    // are never retried from the sweep. Every hook call is its own event:
+    // Supabase can re-send a hook, and a re-sent hook must re-send the email.
+    const result = await notify({
+      eventKey: authEventKey(actionType),
+      recipients: [{ email: user.email }],
+      partnerId,
+      actorUserId: user.id,
+      subject: { type: 'auth_user', id: user.id },
+      payload: { actionType },
+      dedupeKey: `auth.${actionType}:${webhookId}:${randomUUID()}`,
+      dispatch: 'inline',
+      transient,
     });
 
-    const result = await sendEmail({
-      to: user.email,
-      from: sender.from,
-      subject: authEmailSubject(actionType, sender.partnerName),
-      html,
-      ...(sender.replyTo ? { replyTo: sender.replyTo } : {}),
-    });
+    const outcome = result.outcomes?.[0];
+    if (!outcome) {
+      // The outbox itself is unavailable (e.g. a database error). Auth email
+      // must not depend on it: send directly, unlogged, and say so.
+      console.error('[send-email-hook] notify() unavailable, sending directly', result.error);
+      const brand = await resolveBrand(partnerId);
+      const rendered = authEmail({ actionType }, { brand }, transient);
+      if (rendered.kind !== 'raw') return hookError(500, 'unexpected template');
+      const direct = await sendEmail({
+        to: user.email,
+        from: brand.from,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+        ...(brand.replyTo ? { replyTo: brand.replyTo } : {}),
+      });
+      if (!direct.ok) {
+        console.error('[send-email-hook] direct send failed', actionType, direct.error);
+        return hookError(500, 'email send failed');
+      }
+      return NextResponse.json({});
+    }
 
-    if (!result.ok) {
-      console.error('[send-email-hook] send failed', actionType, result.error);
+    if (outcome.status !== 'sent') {
+      console.error('[send-email-hook] send failed', actionType, outcome.status, outcome.error);
       return hookError(500, 'email send failed');
     }
 

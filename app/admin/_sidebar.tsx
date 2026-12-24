@@ -12,6 +12,7 @@ import {
   ChevronRight,
   BarChart3,
   UserCog,
+  Bell,
   X,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -61,6 +62,13 @@ const ALL_NAV = [
     icon: Building2,
     exact: false,
     roles: ['super_admin'],
+  },
+  {
+    href: '/admin/notifications',
+    label: 'Notifications',
+    icon: Bell,
+    exact: false,
+    roles: ['admin', 'super_admin', 'content_developer'],
   },
   {
     href: '/admin/settings',

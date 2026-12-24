@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -64,11 +65,6 @@ export function AccountSettingsContent({ initial }: { initial: InitialData }) {
   const router = useRouter()
   const [portfolioPublic, setPortfolioPublic] = useState(initial.portfolioPublic)
   const [privacySaving, setPrivacySaving] = useState(false)
-
-  // Notification prefs (UI only — no backend yet)
-  const [emailResults, setEmailResults] = useState(true)
-  const [emailCredentials, setEmailCredentials] = useState(true)
-  const [emailUpdates, setEmailUpdates] = useState(false)
 
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleteInput, setDeleteInput] = useState('')
@@ -241,21 +237,19 @@ export function AccountSettingsContent({ initial }: { initial: InitialData }) {
           </Section>
 
           {/* Notifications */}
-          <Section title="Email Notifications" description="Choose which emails you'd like to receive">
+          <Section title="Notifications" description="Choose how you hear about results, reminders and updates">
             <SettingRow
-              label="Simulation Results"
-              description="Receive an email when your simulation evaluation is ready"
-              control={<Toggle checked={emailResults} onChange={setEmailResults} />}
-            />
-            <SettingRow
-              label="Credential Issued"
-              description="Get notified when a new digital credential is available to claim"
-              control={<Toggle checked={emailCredentials} onChange={setEmailCredentials} />}
-            />
-            <SettingRow
-              label="Platform Updates"
-              description="Occasional news about new simulations and features"
-              control={<Toggle checked={emailUpdates} onChange={setEmailUpdates} />}
+              label="Notification settings"
+              description="Email and in-app choices for each kind of update, plus your timezone"
+              control={
+                <Link
+                  href="/account/notifications"
+                  className="inline-flex items-center px-4 py-2 text-xs font-semibold uppercase tracking-widest border transition-colors hover:bg-slate-50"
+                  style={{ color: NAVY, borderColor: '#CBD5E1' }}
+                >
+                  Manage
+                </Link>
+              }
             />
           </Section>
 

@@ -4,6 +4,8 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
 
 export function ReviewerNav() {
   const router = useRouter()
@@ -23,6 +25,7 @@ export function ReviewerNav() {
   }
 
   return (
+    <>
     <header className="bg-white border-b border-slate-200">
       <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
@@ -35,6 +38,7 @@ export function ReviewerNav() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <NotificationBell inboxHref="/reviewer/notifications" />
           {email && (
             <span className="text-xs text-slate-500 hidden sm:block">{email}</span>
           )}
@@ -48,5 +52,7 @@ export function ReviewerNav() {
         </div>
       </div>
     </header>
+    <EmailBouncingBanner />
+    </>
   )
 }

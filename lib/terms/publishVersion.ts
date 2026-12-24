@@ -1,7 +1,5 @@
 import { supabaseServer } from '@/lib/supabase/server'
-import { sendEmail } from '@/lib/email/send'
-import { resolvePartnerSender } from '@/lib/email/sender'
-import { renderTermsVersionPublishedEmail } from '@/lib/email/templates/terms-version-published'
+import { notify } from '@/lib/notifications'
 
 export type PublishVersionParams = {
   documentType: 'platform_terms' | 'partner_programme_terms'
@@ -86,12 +84,19 @@ export async function publishTermsVersion(params: PublishVersionParams): Promise
     return { ok: false, status: 500, error: insertError.message }
   }
 
-  // Best-effort re-prompt notice to candidates who accepted the superseded
-  // version — never blocks or fails the publish response (Spec 19
-  // notifications table: advance notice, not a gate).
+  // Best-effort notices via notify() (Spec 23), never blocking or failing the
+  // publish response (Spec 19 notifications table: advance notice, not a gate):
+  //   - legal.terms_version_published to candidates who accepted the superseded version
+  //   - partner.terms_published confirmation to the partner's admins
+  const documentId = (created as { id: string }).id
   if (supersededVersion) {
-    notifySupersededAcceptors({ documentType, partnerId, supersededVersion }).catch((err) =>
+    await notifySupersededAcceptors({ documentType, partnerId, supersededVersion, version, documentId, createdBy }).catch((err) =>
       console.error('[publishTermsVersion] re-prompt notice failed (non-fatal)', err)
+    )
+  }
+  if (documentType === 'partner_programme_terms' && partnerId) {
+    await notifyPartnerAdmins({ partnerId, version, documentId, createdBy }).catch((err) =>
+      console.error('[publishTermsVersion] partner confirmation failed (non-fatal)', err)
     )
   }
 
@@ -105,8 +110,11 @@ async function notifySupersededAcceptors(params: {
   documentType: 'platform_terms' | 'partner_programme_terms'
   partnerId: string | null
   supersededVersion: string
+  version: string
+  documentId: string
+  createdBy: string
 }) {
-  const { documentType, partnerId, supersededVersion } = params
+  const { documentType, partnerId, supersededVersion, version, documentId, createdBy } = params
 
   let query = supabaseServer
     .from('candidate_terms_acceptances')
@@ -117,9 +125,7 @@ async function notifySupersededAcceptors(params: {
   const { data: acceptors } = await query
 
   // candidate_terms_acceptances.candidate_id is a portfolio_profiles.id, not
-  // an auth.users.id (confirmed against the live FK) — resolve to user_id
-  // before calling the admin API, or getUserById silently returns nothing
-  // for every candidate and no re-prompt email ever sends.
+  // an auth.users.id (confirmed against the live FK): resolve to user_id.
   const profileIds = [...new Set((acceptors ?? []).map((a) => a.candidate_id as string))]
   if (!profileIds.length) return
 
@@ -127,23 +133,40 @@ async function notifySupersededAcceptors(params: {
     .from('portfolio_profiles')
     .select('id, user_id')
     .in('id', profileIds)
-  const userIds = (profiles ?? []).map((p) => p.user_id as string)
+  const userIds = [...new Set((profiles ?? []).map((p) => p.user_id as string).filter(Boolean))]
   if (!userIds.length) return
 
-  const sender = await resolvePartnerSender(documentType === 'platform_terms' ? null : partnerId)
-  const documentLabel =
-    documentType === 'platform_terms' ? 'Evidentize Platform Terms of Service' : `${sender.partnerName} Programme Terms`
-  const html = renderTermsVersionPublishedEmail({ documentLabel, senderName: sender.partnerName })
-  const subject = `Updated: ${documentLabel}`
+  // One event, one inbox item and one email delivery per candidate. Email
+  // addresses are looked up at send time by the dispatcher.
+  const sent = await notify({
+    eventKey: 'legal.terms_version_published',
+    recipients: userIds.map((userId) => ({ userId })),
+    partnerId,
+    actorUserId: createdBy,
+    subject: { type: 'terms_document', id: documentId },
+    payload: { documentType, version },
+    dedupeKey: `legal.terms_version_published:${documentId}`,
+  })
+  if (sent.error) throw new Error(sent.error)
+}
 
-  await Promise.all(
-    userIds.map(async (userId) => {
-      const { data } = await supabaseServer.auth.admin.getUserById(userId)
-      const email = data?.user?.email
-      if (!email) return
-      return sendEmail({ to: email, from: sender.from, subject, html }).catch((err) =>
-        console.error('[publishTermsVersion] re-prompt send failed', userId, err)
-      )
-    })
-  )
+async function notifyPartnerAdmins(params: { partnerId: string; version: string; documentId: string; createdBy: string }) {
+  const { data: admins } = await supabaseServer
+    .from('user_roles')
+    .select('user_id')
+    .eq('role', 'partner')
+    .eq('partner_id', params.partnerId)
+  const userIds = [...new Set((admins ?? []).map((a) => a.user_id as string))]
+  if (!userIds.length) return
+
+  const sent = await notify({
+    eventKey: 'partner.terms_published',
+    recipients: userIds.map((userId) => ({ userId })),
+    partnerId: params.partnerId,
+    actorUserId: params.createdBy,
+    subject: { type: 'terms_document', id: params.documentId },
+    payload: { version: params.version },
+    dedupeKey: `partner.terms_published:${params.documentId}`,
+  })
+  if (sent.error) throw new Error(sent.error)
 }

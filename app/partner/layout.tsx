@@ -5,6 +5,8 @@ import { BrandingProvider } from '@/components/branding/BrandingProvider'
 import { requirePartner } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { ConsoleNav } from './_console-nav'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,11 +58,19 @@ export default async function PartnerConsoleLayout({ children }: { children: Rea
                 className="mb-4 h-8 w-8 rounded object-contain"
               />
             )}
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-teal">Partner Console</p>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal">Partner Console</p>
+              <NotificationBell inboxHref="/partner/notifications" align="left" />
+            </div>
             <h2 className="mb-6 text-lg font-bold leading-snug text-navy break-words">{partner?.name ?? 'Partner'}</h2>
             <ConsoleNav />
           </aside>
-          <main className="min-w-0 flex-1">{children}</main>
+          <main className="min-w-0 flex-1">
+            <div className="mb-4 overflow-hidden rounded-lg empty:hidden">
+              <EmailBouncingBanner />
+            </div>
+            {children}
+          </main>
         </div>
       </div>
     </BrandingProvider>

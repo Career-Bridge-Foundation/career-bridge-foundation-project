@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { generateInviteToken, hashInviteToken } from '@/lib/partners/inviteToken'
-import { sendInvitationEmail } from '@/lib/email/invitations'
+import { notify } from '@/lib/notifications'
 
 const INVITE_TTL_DAYS = 7 // mirrors app/api/partner/invites/route.ts
 const ROLE_LABELS: Record<string, string> = {
@@ -127,17 +127,22 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'could not create invite' }, { status: 500 })
       }
 
-      try {
-        await sendInvitationEmail({
-          to: email,
+      // Spec 23: recorded before sending and retried by the sweep.
+      const tokenHash = hashInviteToken(token)
+      const sent = await notify({
+        eventKey: 'partner.invited',
+        recipients: [{ email }],
+        partnerId: null,
+        actorUserId: ctx.userId,
+        subject: { type: 'partner_invite', id: tokenHash },
+        payload: {
           inviteUrl: `${appUrl}/accept-invite?token=${token}`,
-          partnerId: null,
           expiresInDays: INVITE_TTL_DAYS,
           roleLabel: ROLE_LABELS[role],
-        })
-      } catch (e) {
-        console.error('[admin/team] invite email send failed (invite persisted)', e)
-      }
+        },
+        dedupeKey: `partner.invited:${tokenHash}`,
+      })
+      if (sent.error) console.error('[admin/team] invite notification failed (invite persisted)', sent.error)
 
       return NextResponse.json({ success: true, invited: true, email })
     }
