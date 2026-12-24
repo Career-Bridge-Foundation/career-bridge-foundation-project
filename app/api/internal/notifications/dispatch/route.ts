@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { dispatchDeliveries } from '@/lib/notifications/dispatch'
+import { runAnnouncementSweep } from '@/lib/notifications/announcements'
 import { checkDeliveryHealth } from '@/lib/notifications/ops'
 import { refuseUnsignedInternal } from '@/lib/notifications/internal'
 import { supabaseServer } from '@/lib/supabase/server'
@@ -21,6 +22,12 @@ export async function POST(request: Request) {
 
   const startedAt = Date.now()
   try {
+    // Spec 23 11.4: scheduled announcements go live (and are fanned out)
+    // first, so their emails are claimed by this same sweep.
+    const announcements = await runAnnouncementSweep().catch((err) => {
+      console.error('[dispatch] announcement sweep failed', err)
+      return null
+    })
     const outcomes = await dispatchDeliveries({ limit: 50 })
     const counts = outcomes.reduce<Record<string, number>>((acc, o) => {
       acc[o.status] = (acc[o.status] ?? 0) + 1
@@ -33,7 +40,7 @@ export async function POST(request: Request) {
       .from('notification_dispatch_heartbeat')
       .upsert({ id: 1, last_success_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     if (hbErr) console.error('[dispatch] heartbeat failed', hbErr.message)
-    return NextResponse.json({ claimed: outcomes.length, counts, ms: Date.now() - startedAt })
+    return NextResponse.json({ claimed: outcomes.length, counts, announcements, ms: Date.now() - startedAt })
   } catch (err) {
     console.error('[dispatch] sweep failed', err)
     return NextResponse.json({ error: 'sweep failed' }, { status: 500 })

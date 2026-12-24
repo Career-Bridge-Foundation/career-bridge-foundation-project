@@ -2,6 +2,8 @@ import 'server-only'
 import { supabaseServer } from '@/lib/supabase/server'
 import type { RoleContext, UserRole } from '@/lib/auth/permissions'
 import { defaultPermissionsFor } from '@/lib/auth/permissions'
+import { notifyAccountDeleted, notifyEmailChanged, notifyRoleChanged } from '@/lib/notifications/security'
+import { notifyPartnerSuspension, notifyUserSuspension } from '@/lib/notifications/system'
 
 /**
  * Admin user + partner management.
@@ -79,6 +81,9 @@ export async function updateUser(actor: RoleContext, userId: string, input: User
       const { error } = await supabaseServer.auth.admin.updateUserById(userId, { email, email_confirm: true })
       if (error) throw new AdminError(`Couldn't update email: ${error.message}`, 400)
       await supabaseServer.from('user_roles').update({ email }).eq('user_id', userId)
+      // AC24: admin changes skip confirmation, so this notice to both the
+      // old and the new address is the only control on this path.
+      await notifyEmailChanged({ userId, oldEmail: authUser.email ?? '', newEmail: email, byAdmin: true, actorUserId: actor.userId })
     }
   }
 
@@ -125,6 +130,7 @@ export async function updateUser(actor: RoleContext, userId: string, input: User
     await supabaseServer.auth.admin.updateUserById(userId, {
       app_metadata: { ...(authUser.app_metadata ?? {}), user_role: null, permissions: null, partner_id: null },
     })
+    await notifyRoleChanged({ userId, fromRole: currentRole, toRole: role, actorUserId: actor.userId })
   }
 }
 
@@ -142,6 +148,9 @@ export async function setUserSuspended(actor: RoleContext, userId: string, suspe
     },
   })
   if (error) throw new AdminError(`Couldn't update access: ${error.message}`, 500)
+  // Spec 23: access.account_suspended (email only: in-app is unreachable
+  // while banned) or account_restored, plus the admin record.
+  await notifyUserSuspension({ userId, suspended, actorUserId: actor.userId })
 }
 
 export async function deleteUser(actor: RoleContext, userId: string) {
@@ -164,6 +173,12 @@ export async function deleteUser(actor: RoleContext, userId: string) {
   await supabaseServer.from('reviewer_disciplines').delete().eq('reviewer_id', userId)
   await supabaseServer.from('reviewer_assignments').delete().eq('reviewer_id', userId)
   await supabaseServer.from('user_roles').delete().eq('user_id', userId)
+
+  // Spec 23 7.6: sent before deletion completes, while the address is known.
+  // If the delete then fails the person has been told too early; the admin
+  // sees the error and a retry is deduped, so they aren't told twice.
+  const { data: doomed } = await supabaseServer.auth.admin.getUserById(userId)
+  await notifyAccountDeleted({ userId, email: doomed?.user?.email, actorUserId: actor.userId })
 
   const { error } = await supabaseServer.auth.admin.deleteUser(userId)
   if (error) {
@@ -191,7 +206,7 @@ async function partnerStaffIds(partnerId: string): Promise<string[]> {
  *    lifts bans this action placed)
  *  - pending invites are expired so nobody new can join
  */
-export async function setPartnerSuspended(partnerId: string, suspended: boolean) {
+export async function setPartnerSuspended(partnerId: string, suspended: boolean, actorUserId: string | null = null) {
   const failures: string[] = []
   const { data: partner } = await supabaseServer.from('partners').select('id, status').eq('id', partnerId).maybeSingle()
   if (!partner) throw new AdminError('Partner not found', 404)
@@ -201,6 +216,7 @@ export async function setPartnerSuspended(partnerId: string, suspended: boolean)
   if (statusErr) throw new AdminError(`Couldn't update partner status: ${statusErr.message}`, 500)
 
   let affected = 0
+  const affectedIds: string[] = []
   for (const uid of await partnerStaffIds(partnerId)) {
     const { data } = await supabaseServer.auth.admin.getUserById(uid)
     if (!data.user) continue
@@ -211,7 +227,10 @@ export async function setPartnerSuspended(partnerId: string, suspended: boolean)
       app_metadata: { ...meta, suspended_via_partner: suspended ? partnerId : null },
     })
     if (error) failures.push(`${data.user.email}: ${error.message}`)
-    else affected++
+    else {
+      affected++
+      affectedIds.push(uid)
+    }
   }
 
   if (suspended) {
@@ -220,6 +239,10 @@ export async function setPartnerSuspended(partnerId: string, suspended: boolean)
       .from('partner_invites').update({ expires_at: new Date().toISOString() }).eq('partner_id', partnerId).eq('status', 'pending')
     if (error) failures.push(`pending invites: ${error.message}`)
   }
+  // Spec 23: partner.suspended / restored to the contact and partner admins,
+  // the account notice to mentors, the record to admins. Only people whose
+  // ban this action placed or lifted.
+  await notifyPartnerSuspension({ partnerId, suspended, actorUserId, affectedUserIds: affectedIds })
   return { affectedUsers: affected, failures }
 }
 

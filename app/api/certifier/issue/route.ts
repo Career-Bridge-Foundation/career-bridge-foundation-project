@@ -4,6 +4,7 @@ import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { runCvScriptGeneration } from "@/lib/cv-scripts/orchestrate";
 import { notify } from "@/lib/notifications";
 import { candidateContext, resultsPath, simulationTitle } from "@/lib/notifications/context";
+import { reportCertifierFailure } from "@/lib/notifications/opsAlerts";
 
 const QUALIFYING_BANDS = new Set(["Distinction", "Merit", "Pass"]);
 const CERTIFIER_API_URL = "https://api.certifier.io/v1/credentials";
@@ -212,6 +213,7 @@ export async function POST(request: NextRequest) {
 
   if (!certifierKey || !certifierGroup) {
     console.error("[certifier/issue] Missing CERTIFIER_API_KEY or CERTIFIER_GROUP_ID");
+    await reportCertifierFailure({ stage: "issue", detail: "CERTIFIER_API_KEY or CERTIFIER_GROUP_ID is not set" });
     return Response.json({ error: "Server configuration error" }, { status: 500 });
   }
 
@@ -352,6 +354,7 @@ export async function POST(request: NextRequest) {
     }
   } catch (err) {
     console.error("[certifier/issue] Failed to call Certifier:", err);
+    await reportCertifierFailure({ stage: "issue", detail: err instanceof Error ? err.message : String(err) });
 
     // Record the failure so we don't silently lose it
     await admin.from("credential_issuances").upsert(

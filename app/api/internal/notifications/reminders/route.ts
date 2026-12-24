@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { runReminders } from '@/lib/notifications/reminders'
 import { runPartnerSweep } from '@/lib/notifications/partnerOps'
+import { runOpsSweep } from '@/lib/notifications/opsAlerts'
 import { refuseUnsignedInternal } from '@/lib/notifications/internal'
 
 export const runtime = 'nodejs'
@@ -23,15 +24,17 @@ export async function POST(request: Request) {
   if (refused) return refused
 
   const startedAt = Date.now()
-  const [reminders, partners] = await Promise.allSettled([runReminders(), runPartnerSweep()])
+  const [reminders, partners, ops] = await Promise.allSettled([runReminders(), runPartnerSweep(), runOpsSweep()])
   if (reminders.status === 'rejected') console.error('[reminders] candidate reminders failed', reminders.reason)
   if (partners.status === 'rejected') console.error('[reminders] partner sweep failed', partners.reason)
+  if (ops.status === 'rejected') console.error('[reminders] ops sweep failed', ops.reason)
 
   const body = {
     reminders: reminders.status === 'fulfilled' ? reminders.value : { error: 'failed' },
     partners: partners.status === 'fulfilled' ? partners.value : { error: 'failed' },
+    ops: ops.status === 'fulfilled' ? ops.value : { error: 'failed' },
     ms: Date.now() - startedAt,
   }
-  const failed = reminders.status === 'rejected' && partners.status === 'rejected'
+  const failed = reminders.status === 'rejected' && partners.status === 'rejected' && ops.status === 'rejected'
   return NextResponse.json(body, { status: failed ? 500 : 200 })
 }

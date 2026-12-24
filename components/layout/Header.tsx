@@ -11,6 +11,7 @@ import { isPartnerSubdomainLabel } from "@/lib/partners/branding";
 import type { User } from "@supabase/supabase-js";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { EmailBouncingBanner } from "@/components/notifications/EmailBouncingBanner";
+import { AnnouncementBanner } from "@/components/notifications/AnnouncementBanner";
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "evidentize.io";
 
@@ -486,6 +487,7 @@ export function Header({
         </div>
       </div>
       {ready && user && <EmailBouncingBanner supportHref={resolveHref(supportHref)} />}
+      {ready && user && <AnnouncementBanner />}
     </header>
   );
 }

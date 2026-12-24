@@ -6,6 +6,7 @@ import { notify } from '@/lib/notifications';
 import { resolveBrand } from '@/lib/notifications/brand';
 import { verifyStandardWebhook } from '@/lib/notifications/signatures';
 import { authEmail, authEventKey } from '@/lib/notifications/templates/auth';
+import { isSecurityNotice, notifySecurityFromHook } from '@/lib/notifications/security';
 
 export const runtime = 'nodejs';
 
@@ -42,6 +43,11 @@ type HookPayload = {
     redirect_to?: string;
     site_url?: string;
     email_action_type: string;
+    // Security notices (Spec 23 Slice 4): context for *_notification types.
+    old_email?: string;
+    old_phone?: string;
+    provider?: string;
+    factor_type?: string;
   };
 };
 
@@ -121,6 +127,21 @@ export async function POST(request: Request) {
   const emailData = body?.email_data;
   if (!user?.email || !emailData?.email_action_type) {
     return hookError(400, 'malformed hook payload');
+  }
+
+  // Supabase's own security notices (password, email, identity, phone, MFA
+  // changes) carry no link or code. They become security.* events with our
+  // Evidentize-sender templates. Always 200: a notice problem must never
+  // block the change itself (Supabase's docs don't say whether an error
+  // here would).
+  if (isSecurityNotice(emailData.email_action_type)) {
+    await notifySecurityFromHook({
+      actionType: emailData.email_action_type,
+      user: { id: user.id, email: user.email },
+      emailData,
+      hookId: webhookId ?? randomUUID(),
+    });
+    return NextResponse.json({});
   }
 
   try {

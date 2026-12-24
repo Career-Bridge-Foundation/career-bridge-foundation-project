@@ -6,6 +6,7 @@ import { PACKS, type Pack } from '@/lib/payments/packs'
 import { notify } from '@/lib/notifications'
 import { userIdsForPortfolios } from '@/lib/notifications/context'
 import { notifyPaymentReceived } from '@/lib/notifications/partnerOps'
+import { reportStripeWebhookFailure } from '@/lib/notifications/opsAlerts'
 
 // Spec 23: payments.purchase_completed / purchase_failed. Keyed on the
 // Stripe Checkout session, so a redelivered webhook is one notification.
@@ -85,6 +86,7 @@ export async function POST(
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     console.error('[webhooks/stripe] signature verification failed:', message)
+    await reportStripeWebhookFailure({ partnerId, kind: 'signature', detail: message })
     return NextResponse.json({ error: 'Webhook signature verification failed' }, { status: 400 })
   }
 
@@ -247,11 +249,13 @@ export async function POST(
           .single()
         if (!existing) {
           console.error(`[webhooks/stripe] unique violation but row not found for event ${event.id}`)
+          await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database read failed' })
           return NextResponse.json({ error: 'Database read failed' }, { status: 500 })
         }
         transactionId = existing.id
       } else {
         console.error(`[webhooks/stripe] pack_transactions insert failed for session ${session.id}`, insertError)
+        await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database write failed' })
         return NextResponse.json({ error: 'Database write failed' }, { status: 500 })
       }
     } else {
@@ -283,6 +287,7 @@ export async function POST(
         `[webhooks/stripe] credit_ledger insert failed after pack_transactions ${transactionId} — candidate ${candidateId} needs manual credit`,
         ledgerError
       )
+      await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database write failed' })
       return NextResponse.json({ error: 'Database write failed' }, { status: 500 })
     }
 
@@ -318,6 +323,7 @@ export async function POST(
     }))
   } catch (err) {
     console.error(`[webhooks/stripe] unexpected error for session ${session.id}`, err)
+    await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database write failed' })
     return NextResponse.json({ error: 'Database write failed' }, { status: 500 })
   }
 

@@ -1,6 +1,7 @@
 import { supabaseServer } from '@/lib/supabase/server'
 import { notify } from './notify'
 import { candidateContext, resultsPath, simulationPath, simulationTitle } from './context'
+import { reportEvaluationFailure, type EvaluationFailureCause } from './opsAlerts'
 
 // Spec 23 Slice 2: the events raised by app/api/evaluate. Kept here so the
 // route only gains one call per outcome. Every function never throws.
@@ -26,7 +27,7 @@ export async function notifySubmitted(b: Base): Promise<void> {
 }
 
 /** One failure notice per session per hour, however often the candidate retries. */
-export async function notifyEvaluationFailed(b: Base): Promise<void> {
+export async function notifyEvaluationFailed(b: Base & { cause?: EvaluationFailureCause }): Promise<void> {
   try {
     const [ctx, title] = await Promise.all([candidateContext(b.userId), simulationTitle(b.slug)])
     const hour = new Date().toISOString().slice(0, 13)
@@ -41,6 +42,9 @@ export async function notifyEvaluationFailed(b: Base): Promise<void> {
   } catch (err) {
     console.error('[notifications/evaluation] failed', err)
   }
+  // Spec 23 Slice 4: ops.evaluation_failures (after the event above is
+  // recorded, so it counts in the failure rate).
+  await reportEvaluationFailure({ cause: b.cause ?? 'other', slug: b.slug })
 }
 
 /**

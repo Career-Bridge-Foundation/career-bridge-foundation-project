@@ -4,6 +4,7 @@ import { generateDebriefSummary } from "@/lib/debrief/generateSummary";
 import type { DebriefQuestion } from "@/types/database";
 import { notify } from "@/lib/notifications";
 import { candidateContext, resultsPath, simulationTitle } from "@/lib/notifications/context";
+import { reportVapiFailure } from "@/lib/notifications/opsAlerts";
 
 export const maxDuration = 60;
 
@@ -123,6 +124,7 @@ export async function POST(
     );
   } catch (err) {
     console.error("[debrief/process] summary generation failed:", err);
+    await reportVapiFailure({ stage: "Summary generation", debriefId: id, detail: err instanceof Error ? err.message : String(err) });
     // Continue — transcript is still stored; candidate sees fallback UI
   }
 
@@ -140,6 +142,7 @@ export async function POST(
 
   if (updateError || !updated) {
     console.error("[debrief/process] update failed:", updateError?.message);
+    await reportVapiFailure({ stage: "Saving the debrief", debriefId: id, detail: updateError?.message ?? "no row returned" });
     return new Response(JSON.stringify({ error: "Failed to save debrief" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },

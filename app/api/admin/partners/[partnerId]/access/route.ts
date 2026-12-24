@@ -10,8 +10,9 @@ export const runtime = 'nodejs'
  * API keys, subdomain branding, pending invites); restoring reverses it.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ partnerId: string }> }) {
+  let ctx
   try {
-    await requireSuperAdmin()
+    ctx = await requireSuperAdmin()
   } catch {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
@@ -21,7 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ par
     if (body?.action !== 'suspend' && body?.action !== 'restore') {
       return NextResponse.json({ error: "action must be 'suspend' or 'restore'" }, { status: 400 })
     }
-    const result = await setPartnerSuspended(partnerId, body.action === 'suspend')
+    const result = await setPartnerSuspended(partnerId, body.action === 'suspend', ctx.userId)
     return NextResponse.json({ success: true, ...result })
   } catch (err) {
     if (err instanceof AdminError) return NextResponse.json({ error: err.message }, { status: err.status })

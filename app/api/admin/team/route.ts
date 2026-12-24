@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { notifyRoleChanged } from '@/lib/notifications/security'
 import { requireAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { generateInviteToken, hashInviteToken } from '@/lib/partners/inviteToken'
@@ -151,6 +152,9 @@ export async function POST(request: NextRequest) {
       ? { canManageSimulations: true, canManageUsers: false, canViewAnalytics: true, canExportData: false }
       : {}
 
+    const { data: before } = await supabaseServer
+      .from('user_roles').select('role').eq('user_id', targetUser.id).maybeSingle()
+
     const { error: upsertErr } = await supabaseServer
       .from('user_roles')
       .upsert({
@@ -162,6 +166,7 @@ export async function POST(request: NextRequest) {
       }, { onConflict: 'user_id' })
 
     if (upsertErr) return NextResponse.json({ error: upsertErr.message }, { status: 500 })
+    await notifyRoleChanged({ userId: targetUser.id, fromRole: before?.role as string | undefined, toRole: role, actorUserId: ctx.userId })
 
     // Set disciplines for reviewers
     if (role === 'reviewer' && Array.isArray(disciplines)) {

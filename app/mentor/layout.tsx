@@ -7,6 +7,7 @@ import { supabaseServer } from '@/lib/supabase/server'
 import { MentorNav } from './_mentor-nav'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
+import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
 
 export const dynamic = 'force-dynamic'
 
@@ -67,6 +68,7 @@ export default async function MentorConsoleLayout({ children }: { children: Reac
           <main className="min-w-0 flex-1">
             <div className="mb-4 overflow-hidden rounded-lg empty:hidden">
               <EmailBouncingBanner />
+              <AnnouncementBanner />
             </div>
             {children}
           </main>

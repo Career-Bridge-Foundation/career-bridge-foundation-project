@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireReviewerOrAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { logActivity } from '@/lib/supabase/log-activity'
+import { notifyContentEvent } from '@/lib/notifications/system'
 
 export async function POST(
   req: NextRequest,
@@ -48,6 +49,8 @@ export async function POST(
       action: 'status_changed',
       diff,
     })
+
+    await notifyContentEvent('rejected', { slug, actorUserId: ctx.userId, note: note ?? null })
 
     return NextResponse.json({ success: true })
   } catch {

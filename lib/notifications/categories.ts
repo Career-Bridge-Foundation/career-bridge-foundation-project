@@ -174,7 +174,9 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
     key: 'review_queue',
     label: 'Review work',
     description: 'Submissions and content waiting for your review.',
-    audience: ['mentor', 'reviewer', 'content_developer'],
+    // Admins approve and publish simulations, so they get content workflow
+    // notices too and need to be able to control them (Slice 4).
+    audience: ['mentor', 'reviewer', 'content_developer', 'admin', 'super_admin'],
     channels: ['in_app', 'email', 'push'],
     mandatory: [],
     defaultOn: ['in_app', 'email', 'push'],

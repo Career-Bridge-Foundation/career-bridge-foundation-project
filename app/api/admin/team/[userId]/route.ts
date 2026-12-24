@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
+import { notifyRoleChanged } from '@/lib/notifications/security'
 
 export async function PUT(
   request: NextRequest,
@@ -45,6 +46,7 @@ export async function PUT(
         .eq('user_id', userId)
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      if (role) await notifyRoleChanged({ userId, fromRole: existing?.role as string | undefined, toRole: role, actorUserId: ctx.userId })
     }
 
     // Update disciplines if provided
@@ -119,6 +121,8 @@ export async function DELETE(
       .eq('user_id', userId)
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    // Removing the row returns them to candidate access.
+    if (existing?.role) await notifyRoleChanged({ userId, fromRole: existing.role as string, toRole: 'candidate', actorUserId: ctx.userId })
 
     return NextResponse.json({ success: true })
   } catch {

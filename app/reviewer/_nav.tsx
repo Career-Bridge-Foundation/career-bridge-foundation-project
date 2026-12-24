@@ -6,6 +6,7 @@ import { LogOut } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
+import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
 
 export function ReviewerNav() {
   const router = useRouter()
@@ -53,6 +54,7 @@ export function ReviewerNav() {
       </div>
     </header>
     <EmailBouncingBanner />
+    <AnnouncementBanner />
     </>
   )
 }

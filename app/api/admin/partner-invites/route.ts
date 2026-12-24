@@ -4,6 +4,7 @@ import { requireSuperAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { generateInviteToken, hashInviteToken } from '@/lib/partners/inviteToken'
 import { notify } from '@/lib/notifications'
+import { notifyPartnerCreated } from '@/lib/notifications/opsAlerts'
 import { slugify } from '@/lib/slugify'
 import { partnerAppUrl } from '@/lib/partners/branding'
 
@@ -127,6 +128,7 @@ export async function POST(request: NextRequest) {
       dedupeKey: `partner.invited:${tokenHash}`,
     })
     if (sent.error) console.error('[admin/partner-invites] invite notification failed (invite persisted)', sent.error)
+    await notifyPartnerCreated({ partnerId: partner.id, name: partner.name, invitedEmail, actorUserId: ctx.userId })
 
     return NextResponse.json({
       success: true,

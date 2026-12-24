@@ -8,6 +8,7 @@ import { getActiveRubric } from "@/lib/portfolio/getActiveRubric";
 import { getSimulationBySlug } from "@/lib/practice/getPracticeSimulation";
 import { revokeSupersededCredential } from "@/lib/credentials/revokeSupersededCredential";
 import { notifyEvaluationCompleted, notifyEvaluationFailed, notifySubmitted } from "@/lib/notifications/evaluation";
+import type { EvaluationFailureCause } from "@/lib/notifications/opsAlerts";
 import type { VerdictBand } from "@/types/database";
 
 // Vercel/Next.js function timeout — Claude evaluation calls can take 30–90s
@@ -421,7 +422,7 @@ export async function POST(request: NextRequest) {
     rubric = await getActiveRubric(simulation_slug);
   } catch (err) {
     console.error("[evaluate] rubric fetch failed:", err);
-    if (session_id) await notifyEvaluationFailed({ userId: user.id, slug: simulation_slug, sessionId: session_id });
+    if (session_id) await notifyEvaluationFailed({ userId: user.id, slug: simulation_slug, sessionId: session_id, cause: 'rubric' });
     return new Response(
       JSON.stringify({ error: "No rubric configured for this simulation" }),
       { status: 500, headers: { "Content-Type": "application/json" } }
@@ -432,8 +433,8 @@ export async function POST(request: NextRequest) {
   // ── Spec 23: simulation.submitted (in-app), and evaluation.failed for any
   // failure from here on. Both never throw. ──
   const slugForNotify = simulation_slug;
-  const reportEvaluationFailed = async () => {
-    if (session_id) await notifyEvaluationFailed({ userId: user.id, slug: slugForNotify, sessionId: session_id });
+  const reportEvaluationFailed = async (cause: EvaluationFailureCause) => {
+    if (session_id) await notifyEvaluationFailed({ userId: user.id, slug: slugForNotify, sessionId: session_id, cause });
   };
   if (session_id) await notifySubmitted({ userId: user.id, slug: simulation_slug, sessionId: session_id });
 
@@ -500,14 +501,14 @@ export async function POST(request: NextRequest) {
     const block = message.content[0];
     if (!block) {
       console.error("[evaluate] Empty content array. stop_reason:", message.stop_reason);
-      await reportEvaluationFailed();
+      await reportEvaluationFailed('empty_response');
       return new Response(
         JSON.stringify({ error: "Claude returned an empty response", stop_reason: message.stop_reason }),
         { status: 500, headers: { "Content-Type": "application/json" } }
       );
     }
     if (block.type !== "text") {
-      await reportEvaluationFailed();
+      await reportEvaluationFailed('unexpected_response');
       return new Response(
         JSON.stringify({ error: "Unexpected response type from Claude API" }),
         { status: 500, headers: { "Content-Type": "application/json" } }
@@ -517,7 +518,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("[evaluate] Claude API call failed:", err);
     const message = err instanceof Error ? err.message : "Unknown error";
-    await reportEvaluationFailed();
+    await reportEvaluationFailed('claude_api');
     return new Response(
       JSON.stringify({ error: "Claude API call failed", details: message }),
       { status: 500, headers: { "Content-Type": "application/json" } }
@@ -550,7 +551,7 @@ export async function POST(request: NextRequest) {
     }
     evaluation = parsed;
   } catch {
-    await reportEvaluationFailed();
+    await reportEvaluationFailed('parse');
     return new Response(
       JSON.stringify({ error: "Failed to parse evaluation JSON", raw: rawContent }),
       { status: 500, headers: { "Content-Type": "application/json" } }

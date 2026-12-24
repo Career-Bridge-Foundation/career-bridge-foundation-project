@@ -30,6 +30,30 @@ import {
   type RemovedFromTeamPayload, type SubmissionEvaluatedPayload, type TeamMemberPayload,
 } from './templates/programme'
 import { digestEmail, type DigestPayload } from './templates/digest'
+import { announcementEmail, announcementInApp, type AnnouncementPayload } from './templates/announcements'
+import {
+  announcementRemovedEmail, announcementRemovedInApp, type AnnouncementRemovedPayload,
+  emailDeliverabilityEmail, emailDeliverabilityInApp, type EmailDeliverabilityPayload,
+  opsAlertEmail, opsAlertInApp, type OpsAlertPayload,
+  stripeWebhookFailingEmail, stripeWebhookFailingInApp, type StripeWebhookFailingPayload,
+  waitlistConfirmedEmail, type WaitlistConfirmedPayload,
+  waitlistSignupInApp, type WaitlistSignupPayload,
+} from './templates/opsAlerts'
+import {
+  accountRestoredEmail, accountRestoredInApp, accountSuspendedEmail, type AccountAccessPayload,
+  contentCommentInApp, contentEmail, contentInApp, type ContentCommentPayload, type ContentPayload,
+  partnerRestoredEmail, partnerRestoredInApp, partnerSuspendedEmail, type PartnerAccessPayload,
+  suspensionActionInApp, type SuspensionActionPayload,
+} from './templates/system'
+import {
+  accountChangedEmail, accountChangedInApp, type AccountChangedPayload,
+  accountDeletedEmail, type AccountDeletedPayload,
+  emailChangedEmail, emailChangedInApp, type EmailChangedPayload,
+  newSignInEmail, newSignInInApp, type NewSignInPayload,
+  oauthLinkedEmail, oauthLinkedInApp, type OauthLinkedPayload,
+  passwordChangedEmail, passwordChangedInApp, type PasswordChangedPayload,
+  roleChangedEmail, roleChangedInApp, type RoleChangedPayload,
+} from './templates/security'
 import {
   allocationExhaustedEmail, allocationExhaustedInApp, type AllocationExhaustedPayload,
   allocationLowEmail, allocationLowInApp, type AllocationLowPayload,
@@ -123,6 +147,45 @@ export type EventPayloads = {
   'partner.code_revoked': CodeRevokedPayload
   'partner.payment_received': PaymentReceivedPayload
   'partner_digest.weekly': PartnerWeeklyPayload
+  // Slice 4: security notices (mandatory)
+  'security.password_changed': PasswordChangedPayload
+  'security.email_changed': EmailChangedPayload
+  'security.new_sign_in': NewSignInPayload
+  'security.role_changed': RoleChangedPayload
+  'security.account_deleted': AccountDeletedPayload
+  'security.oauth_linked': OauthLinkedPayload
+  'security.account_changed': AccountChangedPayload
+  // Slice 4: suspension
+  'access.account_suspended': AccountAccessPayload
+  'access.account_restored': AccountAccessPayload
+  'partner.suspended': PartnerAccessPayload
+  'partner.restored': PartnerAccessPayload
+  'ops.suspension_actions': SuspensionActionPayload
+  // Slice 4: content workflow
+  'content.submitted_for_review': ContentPayload
+  'content.approved': ContentPayload
+  'content.rejected': ContentPayload
+  'content.unpublished': ContentPayload
+  'content.certified': ContentPayload
+  'content.cert_rejected': ContentPayload
+  'content.comment_added': ContentCommentPayload
+  // Slice 4: ops alerts
+  'ops.evaluation_failures': OpsAlertPayload
+  'ops.certifier_failures': OpsAlertPayload
+  'ops.stripe_webhook_failures': OpsAlertPayload
+  'ops.vapi_failures': OpsAlertPayload
+  'ops.partner_created': OpsAlertPayload
+  'ops.partner_config_incomplete': OpsAlertPayload
+  'ops.waitlist_signup': WaitlistSignupPayload
+  'waitlist.confirmed': WaitlistConfirmedPayload
+  'partner.stripe_webhook_failing': StripeWebhookFailingPayload
+  'partner.email_deliverability': EmailDeliverabilityPayload
+  // Slice 4: announcements
+  'announcement.published': AnnouncementPayload
+  'announcement.email': AnnouncementPayload
+  // Slice 4b: partner announcements
+  'ops.partner_announcement': OpsAlertPayload
+  'partner.announcement_removed': AnnouncementRemovedPayload
 }
 
 export type EventKey = keyof EventPayloads
@@ -153,8 +216,10 @@ export type EventDef<P> = {
    *  and critical events are urgent anyway; see isUrgent(). */
   urgent?: boolean
   /** Email goes to the recipient's daily or weekly digest unless they chose
-   *  otherwise for the category (e.g. the mentor review queue). */
-  defaultDigest?: 'daily' | 'weekly'
+   *  otherwise for the category (e.g. the mentor review queue).
+   *  'immediate' overrides a category default, for events in a digest
+   *  category that shouldn't wait (content workflow decisions). */
+  defaultDigest?: 'daily' | 'weekly' | 'immediate'
   /** Merge repeats into one unread inbox item within a window (section
    *  5.4.6), e.g. many redemptions in an hour. In-app only. */
   collapse?: { key: (payload: P) => string; windowMinutes: number }
@@ -610,6 +675,345 @@ export const REGISTRY: Registry = {
     sender: 'neutral',
     description: 'Monday 08:00 partner admin local time: redemptions, completions, credentials, credits left, codes expiring.',
     email: partnerWeeklyEmail,
+  },
+
+  // ── Slice 4: security notices (section 7.6) ──────────────────
+  // Category security: mandatory in-app and email, so urgent (sent through
+  // quiet hours) and never capped. Evidentize sender (decision 10).
+  // Raised by lib/notifications/security.ts.
+  'security.password_changed': {
+    key: 'security.password_changed',
+    category: 'security',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Password changed: reset flow, account settings (via the Supabase security notice hook).',
+    inApp: passwordChangedInApp,
+    email: passwordChangedEmail,
+  },
+  'security.email_changed': {
+    key: 'security.email_changed',
+    category: 'security',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Account email changed, by the user or an admin. Sent to the old and the new address (AC24).',
+    inApp: emailChangedInApp,
+    email: emailChangedEmail,
+  },
+  'security.new_sign_in': {
+    key: 'security.new_sign_in',
+    category: 'security',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Sign-in from a device not seen in 90 days (AC25).',
+    inApp: newSignInInApp,
+    email: newSignInEmail,
+  },
+  'security.role_changed': {
+    key: 'security.role_changed',
+    category: 'security',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Role granted, changed or removed via admin users, admin team or elevateUser.',
+    inApp: roleChangedInApp,
+    email: roleChangedEmail,
+  },
+  'security.account_deleted': {
+    key: 'security.account_deleted',
+    category: 'security',
+    channels: ['email'],
+    sender: 'neutral',
+    retryable: false,
+    description: 'Account deleted. Sent inline before the deletion completes.',
+    email: accountDeletedEmail,
+  },
+  'security.oauth_linked': {
+    key: 'security.oauth_linked',
+    category: 'security',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Google or LinkedIn identity linked (Supabase security notice hook).',
+    inApp: oauthLinkedInApp,
+    email: oauthLinkedEmail,
+  },
+  'security.account_changed': {
+    key: 'security.account_changed',
+    category: 'security',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Other Supabase security notices: identity unlinked, phone changed, two-step verification added or removed.',
+    inApp: accountChangedInApp,
+    email: accountChangedEmail,
+  },
+
+  // ── Slice 4: suspension (sections 7.1, 7.3, 7.4) ─────────────
+  // Raised by lib/notifications/system.ts from lib/admin/manage.ts.
+  'access.account_suspended': {
+    key: 'access.account_suspended',
+    category: 'account_access',
+    // In-app is unreachable while the account is banned.
+    channels: ['email'],
+    sender: 'neutral',
+    description: 'Account suspended by an admin, or a mentor locked out by a partner suspension.',
+    email: accountSuspendedEmail,
+  },
+  'access.account_restored': {
+    key: 'access.account_restored',
+    category: 'account_access',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    description: 'Account restored.',
+    inApp: accountRestoredInApp,
+    email: accountRestoredEmail,
+  },
+  'partner.suspended': {
+    key: 'partner.suspended',
+    category: 'account_access',
+    channels: ['email'],
+    sender: 'neutral',
+    description: 'Partner suspended: email to partners.contact_email and partner admins.',
+    email: partnerSuspendedEmail,
+  },
+  'partner.restored': {
+    key: 'partner.restored',
+    category: 'account_access',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    description: 'Partner restored: email to partners.contact_email and partner admins, in-app to admins.',
+    inApp: partnerRestoredInApp,
+    email: partnerRestoredEmail,
+  },
+  'ops.suspension_actions': {
+    key: 'ops.suspension_actions',
+    category: 'platform_operations',
+    channels: ['in_app'],
+    sender: 'neutral',
+    description: 'Any user or partner suspended or restored (record for admins).',
+    inApp: suspensionActionInApp,
+  },
+
+  // ── Slice 4: content workflow (section 7.2) ──────────────────
+  // Category review_queue, which defaults to a daily summary for mentors;
+  // workflow decisions arrive straight away unless the person chose a digest.
+  'content.submitted_for_review': {
+    key: 'content.submitted_for_review',
+    category: 'review_queue',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    defaultDigest: 'immediate',
+    description: 'Simulation submitted for review: reviewers with that discipline, and admins.',
+    inApp: contentInApp('submitted_for_review'),
+    email: contentEmail('submitted_for_review'),
+  },
+  'content.approved': {
+    key: 'content.approved',
+    category: 'review_queue',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    defaultDigest: 'immediate',
+    description: 'Simulation approved and published: the content developer who submitted it, and assigned reviewers.',
+    inApp: contentInApp('approved'),
+    email: contentEmail('approved'),
+  },
+  'content.rejected': {
+    key: 'content.rejected',
+    category: 'review_queue',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    defaultDigest: 'immediate',
+    description: 'Simulation sent back to draft: the content developer, and assigned reviewers.',
+    inApp: contentInApp('rejected'),
+    email: contentEmail('rejected'),
+  },
+  'content.unpublished': {
+    key: 'content.unpublished',
+    category: 'review_queue',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    defaultDigest: 'immediate',
+    description: 'Published simulation returned to draft: the content developer, and assigned reviewers.',
+    inApp: contentInApp('unpublished'),
+    email: contentEmail('unpublished'),
+  },
+  'content.certified': {
+    key: 'content.certified',
+    category: 'review_queue',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    defaultDigest: 'immediate',
+    description: 'Reviewer certified a simulation: the content developer, and admins.',
+    inApp: contentInApp('certified'),
+    email: contentEmail('certified'),
+  },
+  'content.cert_rejected': {
+    key: 'content.cert_rejected',
+    category: 'review_queue',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    defaultDigest: 'immediate',
+    description: 'Reviewer declined to certify a simulation: the content developer, and admins.',
+    inApp: contentInApp('cert_rejected'),
+    email: contentEmail('cert_rejected'),
+  },
+  'content.comment_added': {
+    key: 'content.comment_added',
+    category: 'review_queue',
+    channels: ['in_app'],
+    sender: 'neutral',
+    collapse: { key: (p) => `content.comment_added:${(p as ContentCommentPayload).slug}`, windowMinutes: 120 },
+    description: 'Reviewer comment: the content developer and other reviewers on that simulation. Collapsed per simulation.',
+    inApp: contentCommentInApp,
+  },
+
+  // ── Slice 4: ops alerts (section 7.4) ────────────────────────
+  // Raised by lib/notifications/opsAlerts.ts. In-app to admins, email to the
+  // ops address. Email ones are urgent: an ops address has no quiet hours.
+  'ops.evaluation_failures': {
+    key: 'ops.evaluation_failures',
+    category: 'platform_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    urgent: true,
+    description: 'Evaluation failure rate above threshold in an hour, or a Claude API error.',
+    inApp: opsAlertInApp,
+    email: opsAlertEmail,
+  },
+  'ops.certifier_failures': {
+    key: 'ops.certifier_failures',
+    category: 'platform_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    urgent: true,
+    description: 'Certifier issue or delete failed, including revocations left for manual retry.',
+    inApp: opsAlertInApp,
+    email: opsAlertEmail,
+  },
+  'ops.stripe_webhook_failures': {
+    key: 'ops.stripe_webhook_failures',
+    category: 'platform_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    urgent: true,
+    description: 'A partner Stripe webhook failed signature checks or processing.',
+    inApp: opsAlertInApp,
+    email: opsAlertEmail,
+  },
+  'ops.vapi_failures': {
+    key: 'ops.vapi_failures',
+    category: 'platform_operations',
+    channels: ['in_app'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Voice debrief processing failed.',
+    inApp: opsAlertInApp,
+  },
+  'ops.partner_created': {
+    key: 'ops.partner_created',
+    category: 'platform_operations',
+    channels: ['in_app'],
+    sender: 'neutral',
+    severity: 'info',
+    description: 'New partner organisation created from admin/partner-invites.',
+    inApp: opsAlertInApp,
+  },
+  'ops.partner_config_incomplete': {
+    key: 'ops.partner_config_incomplete',
+    category: 'platform_operations',
+    channels: ['in_app'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Weekly: approved partner with no contact email, or a sending domain set but unverified.',
+    inApp: opsAlertInApp,
+  },
+  'ops.waitlist_signup': {
+    key: 'ops.waitlist_signup',
+    category: 'platform_operations',
+    channels: ['in_app'],
+    sender: 'neutral',
+    // "Daily in-app digest" (7.4): one item per day that counts sign-ups.
+    collapse: { key: () => `ops.waitlist_signup:${new Date().toISOString().slice(0, 10)}`, windowMinutes: 24 * 60 },
+    description: 'Waitlist sign-up. One in-app item per day, counting.',
+    inApp: waitlistSignupInApp,
+  },
+  'waitlist.confirmed': {
+    key: 'waitlist.confirmed',
+    category: 'account_access',
+    channels: ['email'],
+    sender: 'neutral',
+    description: 'Confirmation to the person who joined the waitlist. No marketing (7.5).',
+    email: waitlistConfirmedEmail,
+  },
+  'partner.stripe_webhook_failing': {
+    key: 'partner.stripe_webhook_failing',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'critical',
+    description: "The partner's Stripe webhook is failing signature checks or processing.",
+    inApp: stripeWebhookFailingInApp,
+    email: stripeWebhookFailingEmail,
+  },
+  'partner.email_deliverability': {
+    key: 'partner.email_deliverability',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: "Bounce or complaint rate on the partner's sender domain above threshold, or the domain is unverified.",
+    inApp: emailDeliverabilityInApp,
+    email: emailDeliverabilityEmail,
+  },
+
+  // ── Slice 4: announcements (section 11) ──────────────────────
+  // Raised by lib/notifications/announcements.ts when one goes live. The
+  // inbox item is "Product news" (people can switch it off; the banner
+  // still shows). The email is only for critical or legal announcements
+  // (11.2): those are service notices, so they use the mandatory account
+  // category, and product news is never emailed (13.3.2).
+  'announcement.published': {
+    key: 'announcement.published',
+    category: 'announcements',
+    channels: ['in_app'],
+    sender: (p) => ((p as AnnouncementPayload).partnerId ? 'partner' : 'neutral'),
+    description: 'Inbox item for an announcement, during its window.',
+    inApp: announcementInApp,
+  },
+  'announcement.email': {
+    key: 'announcement.email',
+    category: 'account_access',
+    channels: ['email'],
+    sender: (p) => ((p as AnnouncementPayload).partnerId ? 'partner' : 'neutral'),
+    description: 'Email for a critical or legal announcement (send_email set).',
+    email: announcementEmail,
+  },
+
+  // ── Slice 4b: partner announcements (decision D6) ────────────
+  'ops.partner_announcement': {
+    key: 'ops.partner_announcement',
+    category: 'platform_operations',
+    channels: ['in_app'],
+    sender: 'neutral',
+    severity: 'info',
+    description: 'A partner published or scheduled an announcement (not reviewed first, so admins see each one).',
+    inApp: opsAlertInApp,
+  },
+  'partner.announcement_removed': {
+    key: 'partner.announcement_removed',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: "An admin removed the partner's announcement.",
+    inApp: announcementRemovedInApp,
+    email: announcementRemovedEmail,
   },
 }
 

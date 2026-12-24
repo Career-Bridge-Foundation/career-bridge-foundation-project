@@ -2,10 +2,13 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase/server'
 import { hashEmail } from '@/lib/notifications/suppression'
 import { safeTimeZone } from '@/lib/notifications/time'
+import { checkNewSignIn, deviceHash } from '@/lib/notifications/security'
 import { isResponse, requireNotificationSession } from '@/lib/notifications/session'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+const DEVICE_COOKIE = 'cb_device_seen'
 
 /**
  * GET /api/notifications/unread-count — the bell's count, used on load and
@@ -16,6 +19,11 @@ export const dynamic = 'force-dynamic'
  * ?tz=<IANA zone>: the browser's timezone, sent on the first call of a page
  * load. Stored only when profiles.timezone is empty (Slice 3), so a zone the
  * person set never gets overwritten by a laptop on holiday.
+ *
+ * The same first call checks for a new sign-in (Spec 23 AC25): password
+ * sign-in happens in the browser, so the first page load after it is the
+ * first time the server sees the device. A one-day cookie holding the device
+ * hash skips the check on later page loads.
  */
 export async function GET(req: NextRequest) {
   const session = await requireNotificationSession()
@@ -29,6 +37,16 @@ export async function GET(req: NextRequest) {
       .eq('id', session.userId)
       .is('timezone', null)
     if (tzErr) console.error('[unread-count] timezone capture failed', tzErr.message)
+  }
+
+  let checkedDevice: string | null = null
+  if (tz !== null) {
+    const userAgent = req.headers.get('user-agent')
+    const country = req.headers.get('x-vercel-ip-country')
+    const hash = deviceHash(userAgent, country)
+    if (req.cookies.get(DEVICE_COOKIE)?.value !== `${session.userId.slice(0, 8)}.${hash.slice(0, 16)}`) {
+      checkedDevice = await checkNewSignIn({ userId: session.userId, userAgent, country })
+    }
   }
 
   const [{ count, error }, bouncing] = await Promise.all([
@@ -50,8 +68,14 @@ export async function GET(req: NextRequest) {
   ])
   if (error) return NextResponse.json({ error: 'could not count notifications' }, { status: 500 })
 
-  return NextResponse.json(
+  const res = NextResponse.json(
     { unread: count ?? 0, emailBouncing: (bouncing.count ?? 0) > 0 },
     { headers: { 'cache-control': 'no-store' } },
   )
+  if (checkedDevice) {
+    res.cookies.set(DEVICE_COOKIE, `${session.userId.slice(0, 8)}.${checkedDevice.slice(0, 16)}`, {
+      httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 86_400,
+    })
+  }
+  return res
 }

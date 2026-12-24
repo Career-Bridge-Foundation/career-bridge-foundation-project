@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { reportCertifierFailure } from "@/lib/notifications/opsAlerts";
 
 const CERTIFIER_API_URL = "https://api.certifier.io/v1/credentials";
 const CERTIFIER_API_VERSION = process.env.CERTIFIER_API_VERSION ?? "2022-10-26";
@@ -89,6 +90,11 @@ export async function revokeSupersededCredential(
           certifierCredentialId: row.certifier_credential_id,
           status: res.status,
           body: await res.text().catch(() => ""),
+        });
+        await reportCertifierFailure({
+          stage: "delete",
+          issuanceId: row.id as string,
+          detail: `Certifier returned ${res.status} for credential ${row.certifier_credential_id}`,
         });
       }
     } finally {

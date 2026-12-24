@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseServer } from '@/lib/supabase/server'
+import { notifyWaitlistSignup } from '@/lib/notifications/opsAlerts'
 
 const VALID_TIME_OPTIONS = [
   'As soon as possible',
@@ -46,6 +47,10 @@ export async function POST(req: Request) {
     console.error('[waitlist] insert error', error)
     return NextResponse.json({ error: 'Something went wrong. Please try again.' }, { status: 500 })
   }
+
+  // Spec 23 7.4 / 7.5: confirmation to the person, one counting in-app item
+  // a day for admins. Fails soft.
+  await notifyWaitlistSignup({ email: email.trim().toLowerCase(), discipline: discipline.trim(), timeLabel: time_requested })
 
   return NextResponse.json({ ok: true })
 }
