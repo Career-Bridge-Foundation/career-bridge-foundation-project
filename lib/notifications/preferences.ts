@@ -118,7 +118,7 @@ export async function getPreferenceMatrix(args: {
       label: c.label,
       description: c.description,
       digestable: c.digestable,
-      digest: emailRow?.digest ?? 'immediate',
+      digest: emailRow?.digest ?? c.defaultDigest ?? 'immediate',
       partnerDisabled: partnerDisabled.includes(c.key),
       cells: channels.map((ch) => {
         const available = c.channels.includes(ch)
@@ -167,6 +167,12 @@ export async function savePreferences(args: {
       digest: u.channel === 'email' && u.digest ? u.digest : 'immediate',
       updated_at: now,
     })
+  }
+
+  // Summary emails are their own hidden category (unsubscribable from the
+  // email footer). Choosing a summary here switches them back on.
+  if (rows.some((r) => r.channel === 'email' && r.enabled && (r.digest === 'daily' || r.digest === 'weekly'))) {
+    rows.push({ user_id: args.userId, category: 'digests', channel: 'email', enabled: true, digest: 'immediate', updated_at: now })
   }
 
   if (!rows.length) return { ok: true }

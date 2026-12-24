@@ -6,6 +6,7 @@ import { loadPartnerDisabledCategories, loadPreferences, resolveChannel } from '
 import { resolveBrand } from './brand'
 import { dispatchDeliveries, type DispatchOutcome } from './dispatch'
 import { seal } from './seal'
+import { nextDailyDigest, nextWeeklyDigest, userTimezones } from './time'
 
 // Spec 23 section 5: the single entry point for every notification.
 //
@@ -160,30 +161,58 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
 
   // ── 3. Inbox items ───────────────────────────────────────
   const notificationIdByUser = new Map<string, string>()
-  const inAppUsers = def.inApp ? recipients.filter((r) => r.userId && allows(r, 'in_app')) : []
+  let inAppUsers = def.inApp ? recipients.filter((r) => r.userId && allows(r, 'in_app')) : []
   if (inAppUsers.length && def.inApp) {
     const brand = await resolveBrand(senderFor(def, input.payload) === 'neutral' ? null : partnerId)
-    const content = def.inApp(input.payload, { count: 1, brandName: brand.name })
     const expiresAt = new Date(Date.now() + category.retentionDays * 86_400_000).toISOString()
-    const { data: rows, error } = await supabaseServer
-      .from('notifications')
-      .insert(
-        inAppUsers.map((r) => ({
-          event_id: eventId,
-          recipient_user_id: r.userId,
-          partner_id: partnerId,
-          event_key: input.eventKey,
-          category: def.category,
-          title: content.title,
-          body: content.body ?? null,
-          action_url: content.actionUrl ?? null,
-          severity: content.severity ?? def.severity ?? 'info',
-          expires_at: expiresAt,
-        })),
-      )
-      .select('id, recipient_user_id')
-    if (error) throw new Error(`notifications insert: ${error.message}`)
-    for (const row of rows ?? []) notificationIdByUser.set(row.recipient_user_id as string, row.id as string)
+
+    // Collapse (section 5.4.6): an unread item with the same key, updated
+    // inside the window, absorbs this one and shows a count instead.
+    const collapseKey = def.collapse ? def.collapse.key(input.payload) : null
+    if (collapseKey && def.collapse) {
+      const since = new Date(Date.now() - def.collapse.windowMinutes * 60_000).toISOString()
+      const { data: open } = await supabaseServer
+        .from('notifications')
+        .select('id, recipient_user_id, collapse_count')
+        .in('recipient_user_id', inAppUsers.map((r) => r.userId as string))
+        .eq('collapse_key', collapseKey)
+        .is('read_at', null)
+        .gt('updated_at', since)
+      for (const row of open ?? []) {
+        const count = ((row.collapse_count as number) ?? 1) + 1
+        const c = def.inApp(input.payload, { count, brandName: brand.name })
+        const { error } = await supabaseServer
+          .from('notifications')
+          .update({ collapse_count: count, title: c.title, body: c.body ?? null, action_url: c.actionUrl ?? null, updated_at: new Date().toISOString() })
+          .eq('id', row.id as string)
+        if (!error) notificationIdByUser.set(row.recipient_user_id as string, row.id as string)
+      }
+      inAppUsers = inAppUsers.filter((r) => !notificationIdByUser.has(r.userId as string))
+    }
+
+    if (inAppUsers.length) {
+      const content = def.inApp(input.payload, { count: 1, brandName: brand.name })
+      const { data: rows, error } = await supabaseServer
+        .from('notifications')
+        .insert(
+          inAppUsers.map((r) => ({
+            event_id: eventId,
+            recipient_user_id: r.userId,
+            partner_id: partnerId,
+            event_key: input.eventKey,
+            category: def.category,
+            title: content.title,
+            body: content.body ?? null,
+            action_url: content.actionUrl ?? null,
+            severity: content.severity ?? def.severity ?? 'info',
+            collapse_key: collapseKey,
+            expires_at: expiresAt,
+          })),
+        )
+        .select('id, recipient_user_id')
+      if (error) throw new Error(`notifications insert: ${error.message}`)
+      for (const row of rows ?? []) notificationIdByUser.set(row.recipient_user_id as string, row.id as string)
+    }
   }
 
   // ── 4. Delivery rows (email) ─────────────────────────────
@@ -194,12 +223,34 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
     : new Date(Date.now() + (def.emailDelayMinutes ?? 0) * 60_000)
   const later = scheduledFor.getTime() > Date.now() + 5_000
   const emailRecipients = def.email ? recipients.filter((r) => allows(r, 'email')) : []
+  const mandatoryEmail = isMandatory(def.category, 'email')
+
+  // Digest routing (Slice 3): a person who chose daily or weekly email for
+  // this category, or an event that defaults to a digest, gets the email
+  // folded into their next summary at 08:00 local. Never for mandatory email.
+  const digestFor = new Map<string, 'daily' | 'weekly'>()
+  if (!mandatoryEmail && CATEGORIES[def.category].digestable) {
+    for (const r of emailRecipients) {
+      if (!r.userId) continue
+      const row = prefs.get(r.userId)?.find((p) => p.category === def.category && p.channel === 'email')
+      const choice = row ? row.digest : (def.defaultDigest ?? CATEGORIES[def.category].defaultDigest)
+      if (choice === 'daily' || choice === 'weekly') digestFor.set(r.userId, choice)
+    }
+  }
+  const zones = digestFor.size ? await userTimezones([...digestFor.keys()]) : new Map<string, string>()
+  const now = new Date()
+
   let deliveryIds: string[] = []
+  let immediateIds: string[] = []
   if (emailRecipients.length) {
     const { data: rows, error } = await supabaseServer
       .from('notification_deliveries')
       .insert(
-        emailRecipients.map((r) => ({
+        emailRecipients.map((r) => {
+          const digest = r.userId ? digestFor.get(r.userId) : undefined
+          const tz = (r.userId && zones.get(r.userId)) || 'Europe/London'
+          const digestAt = digest === 'weekly' ? nextWeeklyDigest(now, tz) : digest === 'daily' ? nextDailyDigest(now, tz) : null
+          return {
           event_id: eventId,
           notification_id: r.userId ? notificationIdByUser.get(r.userId) ?? null : null,
           recipient_user_id: r.userId ?? null,
@@ -210,17 +261,20 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
           category: def.category,
           // People without accounts can't reach a preference centre, so
           // mandatory follows the category for them too.
-          mandatory: isMandatory(def.category, 'email'),
+          mandatory: mandatoryEmail,
           template_key: input.eventKey,
           render_params: renderParams,
           retryable,
-          status: later ? 'scheduled' : 'queued',
-          scheduled_for: scheduledFor.toISOString(),
-        })),
+          status: later || digestAt ? 'scheduled' : 'queued',
+          scheduled_for: (digestAt ?? scheduledFor).toISOString(),
+          digest_key: digest ?? null,
+          }
+        }),
       )
-      .select('id')
+      .select('id, digest_key')
     if (error) throw new Error(`deliveries insert: ${error.message}`)
     deliveryIds = (rows ?? []).map((r) => r.id as string)
+    immediateIds = (rows ?? []).filter((r) => !r.digest_key).map((r) => r.id as string)
   }
 
   const result: NotifyResult = {
@@ -231,13 +285,13 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
   }
 
   // ── 5. Dispatch ─────────────────────────────────────────
-  if (!deliveryIds.length || later) return result
+  if (!immediateIds.length || later) return result
   const mode = input.dispatch ?? 'after'
   if (mode === 'inline') {
-    result.outcomes = await dispatchDeliveries({ ids: deliveryIds, transient })
+    result.outcomes = await dispatchDeliveries({ ids: immediateIds, transient })
   } else if (mode === 'after') {
     const run = () =>
-      dispatchDeliveries({ ids: deliveryIds, transient }).catch((err) =>
+      dispatchDeliveries({ ids: immediateIds, transient }).catch((err) =>
         console.error('[notify] after() dispatch failed; the sweep will retry', err),
       )
     try {

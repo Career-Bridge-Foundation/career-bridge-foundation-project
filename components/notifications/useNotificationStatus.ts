@@ -19,14 +19,30 @@ type Status = {
   refresh: () => Promise<void>
 }
 
-export const useNotificationStore = create<Status>((set) => ({
+function browserTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    return null
+  }
+}
+
+export const useNotificationStore = create<Status>((set, get) => ({
   unread: 0,
   emailBouncing: false,
   loaded: false,
   version: 0,
   refresh: async () => {
     try {
-      const res = await fetch('/api/notifications/unread-count', { cache: 'no-store' })
+      // First call of a page load also reports the browser's timezone, so
+      // quiet hours and 08:00 digests use local time (Spec 23 Slice 3). The
+      // server keeps it only if the person hasn't got one yet.
+      let url = '/api/notifications/unread-count'
+      if (!get().loaded) {
+        const tz = browserTimeZone()
+        if (tz) url += `?tz=${encodeURIComponent(tz)}`
+      }
+      const res = await fetch(url, { cache: 'no-store' })
       if (!res.ok) return
       const body = (await res.json()) as { unread: number; emailBouncing: boolean }
       set({ unread: body.unread, emailBouncing: body.emailBouncing, loaded: true })

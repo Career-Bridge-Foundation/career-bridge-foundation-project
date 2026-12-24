@@ -2,7 +2,7 @@
 
 import {
   Activity, Award, BarChart3, Bell, Building2, ClipboardList, Clock, CreditCard, FileText,
-  KeyRound, Megaphone, MessageSquare, Share2, ShieldAlert, ThumbsUp, TriangleAlert,
+  Inbox, KeyRound, Megaphone, MessageSquare, Share2, ShieldAlert, ThumbsUp, TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
 import { formatDistanceToNowStrict, isToday } from 'date-fns'
@@ -38,6 +38,7 @@ const ICONS: Record<CategoryKey, LucideIcon> = {
   partner_digest: BarChart3,
   platform_operations: TriangleAlert,
   announcements: Megaphone,
+  digests: Inbox,
 }
 
 export function categoryIcon(category: string): LucideIcon {

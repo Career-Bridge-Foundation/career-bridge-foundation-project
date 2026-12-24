@@ -34,6 +34,7 @@ export type CategoryKey =
   | 'partner_digest'
   | 'platform_operations'
   | 'announcements'
+  | 'digests'
 
 export type CategoryDef = {
   key: CategoryKey
@@ -48,6 +49,9 @@ export type CategoryDef = {
   defaultOn: Channel[]
   /** Whether the preference centre offers a digest choice for email. */
   digestable: boolean
+  /** Email timing when the person hasn't chosen (section 6.1), e.g. the
+   *  review queue arrives as a daily summary. Unset = straight away. */
+  defaultDigest?: 'daily' | 'weekly'
   /** Inbox retention in days (section 10.2). */
   retentionDays: number
 }
@@ -175,6 +179,7 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
     mandatory: [],
     defaultOn: ['in_app', 'email', 'push'],
     digestable: true,
+    defaultDigest: 'daily',
     retentionDays: DAYS_180,
   },
   partner_operations: {
@@ -218,6 +223,21 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
     channels: ['in_app'],
     mandatory: [],
     defaultOn: ['in_app'],
+    digestable: false,
+    retentionDays: DAYS_180,
+  },
+  // Slice 3: the daily and weekly summary emails themselves. Not shown in
+  // the preference centre (no audience): a person chooses digests per
+  // category there. Its own category so that unsubscribing from a summary
+  // email stops summaries, not the underlying in-app items.
+  digests: {
+    key: 'digests',
+    label: 'Summary',
+    description: 'Daily and weekly summary emails.',
+    audience: [],
+    channels: ['email'],
+    mandatory: [],
+    defaultOn: ['email'],
     digestable: false,
     retentionDays: DAYS_180,
   },

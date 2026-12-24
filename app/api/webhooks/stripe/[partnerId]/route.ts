@@ -5,6 +5,7 @@ import { getPricingRegion, type PricingRegion } from '@/lib/entitlement/pricingR
 import { PACKS, type Pack } from '@/lib/payments/packs'
 import { notify } from '@/lib/notifications'
 import { userIdsForPortfolios } from '@/lib/notifications/context'
+import { notifyPaymentReceived } from '@/lib/notifications/partnerOps'
 
 // Spec 23: payments.purchase_completed / purchase_failed. Keyed on the
 // Stripe Checkout session, so a redelivered webhook is one notification.
@@ -35,6 +36,16 @@ async function notifyPurchase(
     payload: { packLabel: PACKS[pack].label, credits: PACKS[pack].credits, amount },
     dedupeKey: `${eventKey}:${session.id}`,
   })
+  // Spec 23 7.3: the partner's own Stripe took the payment. Daily summary.
+  if (eventKey === 'payments.purchase_completed') {
+    await notifyPaymentReceived({
+      partnerId,
+      candidateUserId: userId,
+      packLabel: PACKS[pack].label,
+      amount,
+      checkoutSessionId: session.id,
+    })
+  }
 }
 
 export const runtime = 'nodejs'

@@ -26,6 +26,7 @@ import { ensurePortfolioProfile } from '@/lib/portfolio/ensureProfile'
 import { recordAcceptanceForActiveVersions } from '@/lib/terms/recordAcceptanceForActiveVersions'
 import { getPartnerDisciplineRange, isInRange } from '@/lib/partners/disciplineRange'
 import { notify } from '@/lib/notifications'
+import { checkPartnerSeats, notifyCandidateRedeemed } from '@/lib/notifications/partnerOps'
 
 export const runtime = 'nodejs'
 
@@ -273,6 +274,17 @@ export async function POST(request: Request) {
     })
 
     await sendWelcome(user.id, row.partner_id as string, displayName.split(/\s+/)[0] || null)
+
+    // Spec 23 7.3: tell the partner, and check seats (a redeemed link grants
+    // entitlements, which is what a seat counts).
+    await notifyCandidateRedeemed({
+      partnerId: row.partner_id as string,
+      candidateUserId: user.id,
+      fallbackName: displayName,
+      via: 'invite',
+      refId: row.id as string,
+    })
+    await checkPartnerSeats(row.partner_id as string)
 
     // 11. SUCCESS
     return NextResponse.json({

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { dispatchDeliveries } from '@/lib/notifications/dispatch'
 import { checkDeliveryHealth } from '@/lib/notifications/ops'
-import { verifyDispatch } from '@/lib/notifications/signatures'
+import { refuseUnsignedInternal } from '@/lib/notifications/internal'
+import { supabaseServer } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -9,26 +10,14 @@ export const maxDuration = 60
 /**
  * POST /api/internal/notifications/dispatch — the outbox sweep, called every
  * minute by Supabase pg_cron + pg_net (Spec 23 decision 4; schedule SQL at
- * the bottom of supabase/migrations/20261224_001_notifications_platform.sql).
+ * the bottom of supabase/migrations/20261224_002_notifications_scheduler.sql).
  *
  * Signed: x-dispatch-signature = hex HMAC-SHA256 of "<timestamp>.<raw body>"
  * with NOTIFICATIONS_DISPATCH_SECRET; x-dispatch-timestamp within 5 minutes.
  */
 export async function POST(request: Request) {
-  const secret = process.env.NOTIFICATIONS_DISPATCH_SECRET
-  if (!secret) {
-    console.error('[dispatch] NOTIFICATIONS_DISPATCH_SECRET is not set')
-    return NextResponse.json({ error: 'not configured' }, { status: 500 })
-  }
-
-  const body = await request.text()
-  const ok = verifyDispatch({
-    timestamp: request.headers.get('x-dispatch-timestamp'),
-    signature: request.headers.get('x-dispatch-signature'),
-    body,
-    secret,
-  })
-  if (!ok) return NextResponse.json({ error: 'invalid signature' }, { status: 401 })
+  const refused = await refuseUnsignedInternal(request, 'dispatch')
+  if (refused) return refused
 
   const startedAt = Date.now()
   try {
@@ -38,6 +27,12 @@ export async function POST(request: Request) {
       return acc
     }, {})
     await checkDeliveryHealth().catch((err) => console.error('[dispatch] health check failed', err))
+    // Heartbeat for the stall check (AC20): notifications_check_dispatcher_stall()
+    // alerts ops if this hasn't been stamped for 10 minutes.
+    const { error: hbErr } = await supabaseServer
+      .from('notification_dispatch_heartbeat')
+      .upsert({ id: 1, last_success_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    if (hbErr) console.error('[dispatch] heartbeat failed', hbErr.message)
     return NextResponse.json({ claimed: outcomes.length, counts, ms: Date.now() - startedAt })
   } catch (err) {
     console.error('[dispatch] sweep failed', err)

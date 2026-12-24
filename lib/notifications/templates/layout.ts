@@ -19,6 +19,8 @@ export type EmailBlock =
   | { kind: 'note'; text: string }
   /** Show a URL in full for people whose client hides buttons. */
   | { kind: 'link'; label: string; url: string }
+  /** A list of linked items, e.g. the entries of a digest. */
+  | { kind: 'items'; items: { label?: string; title: string; body?: string; url?: string }[] }
 
 export type EmailContent = {
   subject: string
@@ -56,6 +58,17 @@ function renderBlock(b: EmailBlock, accent: string): string {
             `<tr><td style="padding:4px 16px 4px 0;color:#6b7280;font-size:13px;vertical-align:top;">${escapeHtml(r.label)}</td><td style="padding:4px 0;color:#111827;font-size:13px;font-weight:600;">${escapeHtml(r.value)}</td></tr>`,
         )
         .join('')}</table>`
+    case 'items':
+      return `<table role="presentation" width="100%" style="margin:0 0 16px;border-collapse:collapse;">${b.items
+        .map((it) => {
+          const title = it.url
+            ? `<a href="${escapeHtml(it.url)}" style="color:#111827;text-decoration:underline;font-weight:600;">${escapeHtml(it.title)}</a>`
+            : `<span style="color:#111827;font-weight:600;">${escapeHtml(it.title)}</span>`
+          return `<tr><td style="padding:12px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:1.5;">${
+            it.label ? `<div style="color:${accent};font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px;">${escapeHtml(it.label)}</div>` : ''
+          }${title}${it.body ? `<div style="color:#4b5563;margin-top:2px;">${escapeHtml(it.body)}</div>` : ''}</td></tr>`
+        })
+        .join('')}</table>`
   }
 }
 
@@ -68,6 +81,10 @@ function blockText(b: EmailBlock): string {
       return `${b.label}\n${b.url}`
     case 'details':
       return b.rows.map((r) => `${r.label}: ${r.value}`).join('\n')
+    case 'items':
+      return b.items
+        .map((it) => [`* ${it.label ? `${it.label}: ` : ''}${it.title}`, it.body, it.url].filter(Boolean).join('\n  '))
+        .join('\n')
   }
 }
 

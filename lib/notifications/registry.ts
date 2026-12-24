@@ -22,12 +22,31 @@ import {
   type SimulationPayload, type WelcomePayload,
 } from './templates/candidate'
 import {
+  candidateAssignedEmail,
   candidateAssignedInApp, mentorDisciplineGrantedInApp, mentorDisciplineRevokedInApp,
   partnerDisciplineEmail, partnerDisciplineInApp, removedFromTeamEmail, submissionEvaluatedInApp,
   teamMemberJoinedInApp, teamMemberRemovedInApp,
   type CandidateAssignedPayload, type MentorDisciplinePayload, type PartnerDisciplinePayload,
   type RemovedFromTeamPayload, type SubmissionEvaluatedPayload, type TeamMemberPayload,
 } from './templates/programme'
+import { digestEmail, type DigestPayload } from './templates/digest'
+import {
+  allocationExhaustedEmail, allocationExhaustedInApp, type AllocationExhaustedPayload,
+  allocationLowEmail, allocationLowInApp, type AllocationLowPayload,
+  candidateRedeemedEmail, candidateRedeemedInApp, type CandidateRedeemedPayload,
+  codeExhaustedInApp, type CodePayload,
+  codeExpiringEmail, codeExpiringInApp, type CodeExpiringPayload,
+  codeRevokedInApp, type CodeRevokedPayload,
+  inviteExpiringInApp, type InviteExpiringPayload,
+  partnerWeeklyEmail, type PartnerWeeklyPayload,
+  paymentReceivedEmail, type PaymentReceivedPayload,
+  seatThresholdEmail, seatThresholdInApp, type SeatThresholdPayload,
+  tokensUnredeemedEmail, tokensUnredeemedInApp, type TokensUnredeemedPayload,
+} from './templates/partnerOps'
+import {
+  creditsUnusedEmail, creditsUnusedInApp, type CreditsUnusedPayload,
+  simulationStalledEmail, simulationStalledInApp, type SimulationStalledPayload,
+} from './templates/reminders'
 import {
   bounceComplaintEmail, bounceComplaintInApp, deliveryFailuresEmail, deliveryFailuresInApp,
   type BounceComplaintPayload, type DeliveryFailuresPayload,
@@ -86,6 +105,24 @@ export type EventPayloads = {
   'partner.team_member_removed': TeamMemberPayload
   'access.removed_from_team': RemovedFromTeamPayload
   'partner.discipline_changed': PartnerDisciplinePayload
+  // Slice 3: summaries
+  'digest.daily': DigestPayload
+  'digest.weekly': DigestPayload
+  // Slice 3: reminders
+  'reminders.credits_unused': CreditsUnusedPayload
+  'reminders.simulation_stalled': SimulationStalledPayload
+  // Slice 3: partner operations
+  'partner.invite_expiring': InviteExpiringPayload
+  'partner.tokens_unredeemed': TokensUnredeemedPayload
+  'partner.candidate_redeemed': CandidateRedeemedPayload
+  'partner.allocation_low': AllocationLowPayload
+  'partner.allocation_exhausted': AllocationExhaustedPayload
+  'partner.seat_commitment_threshold': SeatThresholdPayload
+  'partner.code_exhausted': CodePayload
+  'partner.code_expiring': CodeExpiringPayload
+  'partner.code_revoked': CodeRevokedPayload
+  'partner.payment_received': PaymentReceivedPayload
+  'partner_digest.weekly': PartnerWeeklyPayload
 }
 
 export type EventKey = keyof EventPayloads
@@ -112,6 +149,15 @@ export type EventDef<P> = {
   /** Drop the held email if the person has already seen the result: the
    *  inbox item was read, or the page called markSubjectSeen (AC15). */
   skipEmailIfSeen?: boolean
+  /** Send through quiet hours (21:00 to 08:00 local). Mandatory-category
+   *  and critical events are urgent anyway; see isUrgent(). */
+  urgent?: boolean
+  /** Email goes to the recipient's daily or weekly digest unless they chose
+   *  otherwise for the category (e.g. the mentor review queue). */
+  defaultDigest?: 'daily' | 'weekly'
+  /** Merge repeats into one unread inbox item within a window (section
+   *  5.4.6), e.g. many redemptions in an hour. In-app only. */
+  collapse?: { key: (payload: P) => string; windowMinutes: number }
   /** Short description for the admin registry viewer and delivery log. */
   description: string
   inApp?: (payload: P, ctx: InAppCtx) => InAppContent
@@ -352,11 +398,13 @@ export const REGISTRY: Registry = {
   'mentoring.candidate_assigned': {
     key: 'mentoring.candidate_assigned',
     category: 'review_queue',
-    // Email arrives with the mentor digest in Slice 3.
-    channels: ['in_app'],
+    // Email goes in the daily review summary unless the mentor chose otherwise.
+    channels: ['in_app', 'email'],
     sender: 'partner',
+    defaultDigest: 'daily',
     description: 'Candidate assigned to a mentor.',
     inApp: candidateAssignedInApp,
+    email: candidateAssignedEmail,
   },
   'mentoring.discipline_granted': {
     key: 'mentoring.discipline_granted',
@@ -419,6 +467,150 @@ export const REGISTRY: Registry = {
     inApp: partnerDisciplineInApp,
     email: partnerDisciplineEmail,
   },
+
+  // ── Slice 3: summaries (AC22) ────────────────────────────────
+  'digest.daily': {
+    key: 'digest.daily',
+    category: 'digests',
+    channels: ['email'],
+    sender: 'partner',
+    description: 'Daily summary of unread items the person chose to get as a digest, or that went over the daily cap.',
+    email: digestEmail,
+  },
+  'digest.weekly': {
+    key: 'digest.weekly',
+    category: 'digests',
+    channels: ['email'],
+    sender: 'partner',
+    description: 'Weekly summary (Monday 08:00 local).',
+    email: digestEmail,
+  },
+
+  // ── Slice 3: reminders (AC19) ────────────────────────────────
+  // Raised only by the hourly sweep (lib/notifications/reminders.ts), in the
+  // candidate's daytime, so they never wait out quiet hours and go stale.
+  'reminders.credits_unused': {
+    key: 'reminders.credits_unused',
+    category: 'reminders',
+    channels: ['in_app', 'email'],
+    sender: 'partner',
+    description: 'Credits granted, no activation after 3 days, then 10. Two sends maximum.',
+    inApp: creditsUnusedInApp,
+    email: creditsUnusedEmail,
+  },
+  'reminders.simulation_stalled': {
+    key: 'reminders.simulation_stalled',
+    category: 'reminders',
+    channels: ['in_app', 'email'],
+    sender: 'partner',
+    description: 'Simulation in progress with no activity for 2 days, then 7. Two sends maximum.',
+    inApp: simulationStalledInApp,
+    email: simulationStalledEmail,
+  },
+
+  // ── Slice 3: partner operations (section 7.3) ────────────────
+  // Recipients: lib/notifications/partnerOps.ts partnerOpsRecipients().
+  'partner.invite_expiring': {
+    key: 'partner.invite_expiring',
+    category: 'partner_operations',
+    channels: ['in_app'],
+    sender: 'partner',
+    collapse: { key: () => 'partner.invite_expiring', windowMinutes: 24 * 60 },
+    description: 'Pending team invite within 48 hours of expiry.',
+    inApp: inviteExpiringInApp,
+  },
+  'partner.tokens_unredeemed': {
+    key: 'partner.tokens_unredeemed',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'partner',
+    description: 'Candidate invite links expiring within 48 hours unredeemed, batched per expiry day.',
+    inApp: tokensUnredeemedInApp,
+    email: tokensUnredeemedEmail,
+  },
+  'partner.candidate_redeemed': {
+    key: 'partner.candidate_redeemed',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'partner',
+    collapse: { key: () => 'partner.candidate_redeemed', windowMinutes: 60 },
+    defaultDigest: 'daily',
+    description: 'Candidate redeemed a token or code. In-app collapsed hourly; email in the daily summary.',
+    inApp: candidateRedeemedInApp,
+    email: candidateRedeemedEmail,
+  },
+  'partner.allocation_low': {
+    key: 'partner.allocation_low',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'warning',
+    description: 'Committed credits left fell below a threshold (default 20% and 10%).',
+    inApp: allocationLowInApp,
+    email: allocationLowEmail,
+  },
+  'partner.allocation_exhausted': {
+    key: 'partner.allocation_exhausted',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    severity: 'critical',
+    description: 'All committed credits used; candidates are on the buffer or stopped.',
+    inApp: allocationExhaustedInApp,
+    email: allocationExhaustedEmail,
+  },
+  'partner.seat_commitment_threshold': {
+    key: 'partner.seat_commitment_threshold',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'neutral',
+    description: 'Seats in use reached 80% or 100% of volume_commitment_seats.',
+    inApp: seatThresholdInApp,
+    email: seatThresholdEmail,
+  },
+  'partner.code_exhausted': {
+    key: 'partner.code_exhausted',
+    category: 'partner_operations',
+    channels: ['in_app'],
+    sender: 'partner',
+    description: 'Sponsor code reached max_redemptions.',
+    inApp: codeExhaustedInApp,
+  },
+  'partner.code_expiring': {
+    key: 'partner.code_expiring',
+    category: 'partner_operations',
+    channels: ['in_app', 'email'],
+    sender: 'partner',
+    collapse: { key: () => 'partner.code_expiring', windowMinutes: 24 * 60 },
+    description: 'Active code within 7 days of expiry with redemptions left.',
+    inApp: codeExpiringInApp,
+    email: codeExpiringEmail,
+  },
+  'partner.code_revoked': {
+    key: 'partner.code_revoked',
+    category: 'partner_operations',
+    channels: ['in_app'],
+    sender: 'partner',
+    description: 'Single or batch code revoke: confirmation to the admin, notice to other admins.',
+    inApp: codeRevokedInApp,
+  },
+  'partner.payment_received': {
+    key: 'partner.payment_received',
+    category: 'partner_operations',
+    channels: ['email'],
+    sender: 'partner',
+    defaultDigest: 'daily',
+    description: "Candidate purchase on the partner's Stripe. Daily summary by default.",
+    email: paymentReceivedEmail,
+  },
+  'partner_digest.weekly': {
+    key: 'partner_digest.weekly',
+    category: 'partner_digest',
+    channels: ['email'],
+    sender: 'neutral',
+    description: 'Monday 08:00 partner admin local time: redemptions, completions, credentials, credits left, codes expiring.',
+    email: partnerWeeklyEmail,
+  },
 }
 
 export function getEventDef(key: string): EventDef<unknown> | null {
@@ -426,6 +618,14 @@ export function getEventDef(key: string): EventDef<unknown> | null {
     ? (REGISTRY[key as EventKey] as EventDef<unknown>)
     : null
 }
+
+/** Whether an email may go out during the recipient's quiet hours. */
+export function isUrgent(def: EventDef<unknown>, mandatory: boolean): boolean {
+  if (def.urgent !== undefined) return def.urgent
+  return mandatory || def.severity === 'critical' || def.key.startsWith('auth.')
+}
+
+export const isDigestEvent = (key: string) => key === 'digest.daily' || key === 'digest.weekly'
 
 export function senderFor(def: EventDef<unknown>, payload: unknown): SenderRule {
   return typeof def.sender === 'function' ? def.sender(payload) : def.sender

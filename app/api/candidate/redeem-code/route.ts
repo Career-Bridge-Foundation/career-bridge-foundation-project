@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, supabaseServer } from '@/lib/supabase/server'
 import { notify } from '@/lib/notifications'
+import { checkPartnerSeats, notifyCandidateRedeemed, notifyCodeExhausted } from '@/lib/notifications/partnerOps'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { normalizeCodeInput } from '@/lib/entitlement/sponsorCode'
 
@@ -203,6 +204,20 @@ export async function POST(request: Request) {
       // One code can be redeemed once per candidate (code_redemptions).
       dedupeKey: `payments.credits_added:code:${sponsorCode.id}:${portfolio.id}`,
     })
+
+    // Spec 23 7.3: tell the partner (in-app collapsed hourly, email in the
+    // daily summary), and flag the code if this was its last redemption.
+    await notifyCandidateRedeemed({
+      partnerId,
+      candidateUserId: user.id,
+      fallbackName: (user.user_metadata?.full_name as string | undefined) ?? null,
+      via: 'code',
+      refId: `${sponsorCode.id}:${portfolio.id}`,
+    })
+    if (nextRedemptionsUsed >= sponsorCode.max_redemptions) {
+      await notifyCodeExhausted({ partnerId, codeId: sponsorCode.id as string })
+    }
+    await checkPartnerSeats(partnerId)
 
     return NextResponse.json({ ok: true, credits_granted: creditsGranted })
   } catch (err) {

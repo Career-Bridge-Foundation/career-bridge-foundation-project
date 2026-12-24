@@ -1,5 +1,7 @@
 import { supabaseServer } from '@/lib/supabase/server'
-import { getEventDef, senderFor } from './registry'
+import { getEventDef, isDigestEvent, isUrgent, senderFor } from './registry'
+import { CATEGORIES, isCategoryKey } from './categories'
+import { inQuietHours, nextDailyDigest, quietHoursEnd, userTimezones, DEFAULT_TIMEZONE } from './time'
 import { resolveBrand, type Brand } from './brand'
 import { sendNotificationEmail } from './channels/email'
 import { checkSuppression } from './suppression'
@@ -13,7 +15,8 @@ import { unseal } from './seal'
 //   Concurrency:  claim_notification_deliveries() uses FOR UPDATE SKIP LOCKED.
 //   Batch size:   50 per sweep.
 //   Daily cap:    at most 3 non-mandatory emails per recipient per rolling
-//                 24 hours. Slice 1 has no digests, so excess is skipped.
+//                 24 hours. Excess goes to the next daily digest when the
+//                 category has one (Slice 3), otherwise it is skipped.
 
 const BACKOFF_MINUTES = [1, 5, 30, 120]
 const MAX_ATTEMPTS = BACKOFF_MINUTES.length + 1
@@ -47,6 +50,7 @@ export type DispatchOutcome = {
 type Caches = {
   emails: Map<string, string | null>
   brands: Map<string, Promise<Brand>>
+  zones: Map<string, string>
 }
 
 export async function dispatchDeliveries(args: {
@@ -61,7 +65,7 @@ export async function dispatchDeliveries(args: {
   if (error) throw new Error(`claim_notification_deliveries: ${error.message}`)
 
   const rows = (data ?? []) as DeliveryRow[]
-  const caches: Caches = { emails: new Map(), brands: new Map() }
+  const caches: Caches = { emails: new Map(), brands: new Map(), zones: new Map() }
   const outcomes: DispatchOutcome[] = []
   // Small concurrency: fast enough for 50 rows inside the time limit,
   // gentle on Resend's rate limit.
@@ -97,8 +101,27 @@ function brandFor(partnerId: string | null, caches: Caches): Promise<Brand> {
   return p
 }
 
+async function recipientZone(row: DeliveryRow, caches: Caches): Promise<string> {
+  const id = row.recipient_user_id
+  if (!id) return DEFAULT_TIMEZONE
+  if (!caches.zones.has(id)) caches.zones.set(id, (await userTimezones([id])).get(id) ?? DEFAULT_TIMEZONE)
+  return caches.zones.get(id)!
+}
+
+/** Put a claimed row back to wait, without using up one of its attempts. */
+async function holdUntil(row: DeliveryRow, at: Date, patch: Record<string, unknown>): Promise<void> {
+  await finish(row, {
+    status: 'scheduled',
+    scheduled_for: at.toISOString(),
+    next_attempt_at: null,
+    attempt_count: Math.max(0, row.attempt_count - 1),
+    ...patch,
+  })
+}
+
 async function overDailyCap(row: DeliveryRow, email: string): Promise<boolean> {
-  if (row.mandatory) return false
+  // The digest is where over-cap email goes, so it never counts against itself.
+  if (row.mandatory || isDigestEvent(row.event_key)) return false
   const since = new Date(Date.now() - 86_400_000).toISOString()
   let q = supabaseServer
     .from('notification_deliveries')
@@ -173,7 +196,26 @@ async function processDelivery(
       await finish(row, { status: 'skipped', last_error: 'switched off by recipient' })
       return { id: row.id, status: 'skipped' }
     }
+    // Quiet hours (AC21): non-urgent email waits until 08:00 local.
+    if (!isUrgent(def, row.mandatory)) {
+      const tz = await recipientZone(row, caches)
+      const now = new Date()
+      if (inQuietHours(now, tz)) {
+        await holdUntil(row, quietHoursEnd(now, tz), { last_error: 'quiet_hours' })
+        return { id: row.id, status: 'queued', error: 'quiet_hours' }
+      }
+    }
+    // Daily cap (AC18): the 4th non-mandatory email in 24 hours goes to the
+    // next daily digest if its category has one, otherwise it is dropped.
     if (await overDailyCap(row, email)) {
+      const digestable = isCategoryKey(row.category) && CATEGORIES[row.category].digestable
+      if (digestable && row.recipient_user_id) {
+        await holdUntil(row, nextDailyDigest(new Date(), await recipientZone(row, caches)), {
+          digest_key: 'daily',
+          last_error: 'daily_cap: moved to digest',
+        })
+        return { id: row.id, status: 'queued', error: 'daily_cap_digest' }
+      }
       await finish(row, { status: 'skipped', last_error: 'daily_cap' })
       return { id: row.id, status: 'skipped', error: 'daily_cap' }
     }

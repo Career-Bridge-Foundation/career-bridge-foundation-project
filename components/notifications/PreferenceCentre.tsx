@@ -7,9 +7,8 @@ import { cn } from '@/lib/cn'
 // Spec 23 section 8.1: the preference centre. One row per category the
 // person's role can receive, one switch per channel. Mandatory cells are
 // locked ("Required"). The push column appears once a device is registered
-// (Slice 5); the email timing (digest) selector arrives with digests in
-// Slice 3, so it isn't offered yet rather than offering a choice that does
-// nothing.
+// (Slice 5). Categories with a summary option get an email timing choice
+// under the email switch: straight away, daily or weekly (Slice 3).
 
 type Cell = { channel: 'in_app' | 'email' | 'push'; available: boolean; mandatory: boolean; enabled: boolean }
 type Row = {
@@ -17,7 +16,17 @@ type Row = {
   label: string
   description: string
   cells: Cell[]
+  digestable: boolean
+  digest: Digest
   partnerDisabled: boolean
+}
+
+type Digest = 'immediate' | 'daily' | 'weekly' | 'off'
+
+const DIGEST_LABEL: Record<'immediate' | 'daily' | 'weekly', string> = {
+  immediate: 'Straight away',
+  daily: 'Daily summary',
+  weekly: 'Weekly summary',
 }
 
 const CHANNEL_LABEL: Record<Cell['channel'], string> = { in_app: 'In-app', email: 'Email', push: 'Push' }
@@ -98,15 +107,27 @@ export function PreferenceCentre() {
     )
   }
 
+  function setDigest(category: string, digest: Digest) {
+    setStatus(null)
+    setRows((list) => list?.map((r) => (r.category === category ? { ...r, digest } : r)) ?? null)
+  }
+
   async function save() {
     if (!rows) return
     const before = JSON.parse(initial) as Row[]
-    const updates = rows.flatMap((r) =>
-      r.cells
+    const updates = rows.flatMap((r) => {
+      const was = before.find((b) => b.category === r.category)
+      const digestChanged = r.digestable && was?.digest !== r.digest
+      return r.cells
         .filter((c) => c.available && !c.mandatory)
-        .filter((c) => before.find((b) => b.category === r.category)?.cells.find((b) => b.channel === c.channel)?.enabled !== c.enabled)
-        .map((c) => ({ category: r.category, channel: c.channel, enabled: c.enabled })),
-    )
+        .filter((c) => was?.cells.find((b) => b.channel === c.channel)?.enabled !== c.enabled || (c.channel === 'email' && digestChanged))
+        .map((c) => ({
+          category: r.category,
+          channel: c.channel,
+          enabled: c.enabled,
+          ...(c.channel === 'email' && r.digestable ? { digest: r.digest } : {}),
+        }))
+    })
     setSaving(true)
     setStatus(null)
     try {
@@ -180,6 +201,18 @@ export function PreferenceCentre() {
                             Required
                           </span>
                         )}
+                        {c.channel === 'email' && r.digestable && c.enabled && !r.partnerDisabled && (
+                          <select
+                            value={r.digest === 'off' ? 'immediate' : r.digest}
+                            onChange={(e) => setDigest(r.category, e.target.value as Digest)}
+                            aria-label={`${r.label}, email timing`}
+                            className="mt-1 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[12px] text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+                          >
+                            {(Object.keys(DIGEST_LABEL) as (keyof typeof DIGEST_LABEL)[]).map((d) => (
+                              <option key={d} value={d}>{DIGEST_LABEL[d]}</option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     )}
                   </td>
@@ -212,7 +245,7 @@ export function PreferenceCentre() {
           </select>
         </label>
         <p className="mt-3 text-sm leading-relaxed text-slate-500">
-          Quiet hours run from 21:00 to 08:00 in your timezone. Reminders and summaries wait until morning. Security notices always arrive straight away.
+          Quiet hours run from 21:00 to 08:00 in your timezone. Emails that aren’t urgent wait until 08:00, and daily summaries arrive at 08:00 (weekly ones on Monday). Security notices always arrive straight away.
         </p>
       </section>
 

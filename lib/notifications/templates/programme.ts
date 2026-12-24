@@ -15,6 +15,22 @@ export function candidateAssignedInApp(p: CandidateAssignedPayload): InAppConten
   return { title: `${p.candidateName} has been assigned to you`, body: 'You can now see their simulations and results.', actionUrl: '/mentor' }
 }
 
+/** Sent straight away only to mentors who chose that; others get it in the
+ *  daily review summary (section 6.2). */
+export function candidateAssignedEmail(p: CandidateAssignedPayload, { brand }: EmailCtx): EmailRender {
+  return {
+    kind: 'layout',
+    reason: `You received this because you mentor candidates for ${brand.name}.`,
+    content: {
+      subject: `${p.candidateName} has been assigned to you`,
+      preheader: 'You can now see their simulations and results.',
+      heading: `${p.candidateName} has been assigned to you`,
+      blocks: [{ kind: 'p', text: `${brand.name} has assigned ${p.candidateName} to you. You can now see their simulations and results in your mentor console.` }],
+      cta: { label: 'Open your mentor console', url: absoluteUrl(brand.appUrl, '/mentor') },
+    },
+  }
+}
+
 // ── mentoring.discipline_granted / revoked ───────────────────
 
 export type MentorDisciplinePayload = { discipline: string }

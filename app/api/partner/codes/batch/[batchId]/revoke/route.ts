@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requirePartner } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
+import { notifyCodesRevoked } from '@/lib/notifications/partnerOps'
 
 export const runtime = 'nodejs'
 
@@ -48,6 +49,14 @@ export async function POST(
       console.error('[partner/codes/batch/revoke] update failed', updateError)
       return NextResponse.json({ error: 'could not revoke batch' }, { status: 500 })
     }
+
+    // Only codes this call actually revoked, so a repeat revoke notifies nothing.
+    await notifyCodesRevoked({
+      partnerId: ctx.partnerId!,
+      actorUserId: ctx.userId,
+      codeIds: (updated ?? []).map((u) => u.id as string),
+      refId: batchId,
+    })
 
     return NextResponse.json({ ok: true, revoked_count: updated?.length ?? 0 })
   } catch (err) {
