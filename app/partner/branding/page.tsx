@@ -3,6 +3,8 @@ import { requirePartner } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { BrandingForm } from './_branding-form'
 import { LogoUploader } from './_logo-uploader'
+import { SocialLinksForm } from './_social-links-form'
+import { sanitizeSocialLinks } from '@/lib/partners/socialLinks'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +23,15 @@ export default async function PartnerBrandingPage() {
     .select('primary_color, secondary_color, subdomain, logo_url_icon, logo_url_on_light, logo_url_on_dark')
     .eq('id', ctx.partnerId)
     .maybeSingle()
+
+  // Separate read so the page still loads if social_links (migration
+  // 20261224_005) hasn't been applied yet; the section then starts empty.
+  const { data: socialsRow, error: socialsError } = await supabaseServer
+    .from('partners')
+    .select('social_links')
+    .eq('id', ctx.partnerId)
+    .maybeSingle()
+  const socialLinks = socialsError ? {} : sanitizeSocialLinks(socialsRow?.social_links)
 
   const subdomain = (partner?.subdomain as string | null) ?? null
   const brandedUrl = subdomain ? `${subdomain}.${ROOT_DOMAIN}` : null
@@ -67,6 +78,16 @@ export default async function PartnerBrandingPage() {
           description="Compact contexts, e.g. the simulation runner."
           initialUrl={(partner?.logo_url_icon as string | null) ?? null}
         />
+      </section>
+
+      <section className="max-w-xl space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-navy">Social links</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Shown as icons in the footer of your branded pages. Leave a field empty to hide that icon.
+          </p>
+        </div>
+        <SocialLinksForm initial={socialLinks} />
       </section>
     </div>
   )

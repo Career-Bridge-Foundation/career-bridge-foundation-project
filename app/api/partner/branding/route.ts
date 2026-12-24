@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requirePartner } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { isValidHexColor } from '@/lib/validation/hexColor'
+import { SOCIAL_PLATFORMS, normaliseSocialUrl, type PartnerSocialLinks } from '@/lib/partners/socialLinks'
 
 export const runtime = 'nodejs'
 
@@ -16,6 +17,9 @@ export const runtime = 'nodejs'
  *
  * primary_color: required-shape when present, valid hex, NOT clearable.
  * secondary_color: valid hex OR null (clearable).
+ * social_links: object of { platform: https URL }; replaces the stored set.
+ *   Empty string / null for a platform removes it. Unknown platforms and
+ *   non-https URLs are rejected, so nothing unsafe reaches the footer.
  */
 export async function PATCH(request: Request) {
   let ctx
@@ -33,9 +37,10 @@ export async function PATCH(request: Request) {
   }
 
   // Destructure ONLY the colour fields — nothing else from the body is referenced.
-  const { primary_color, secondary_color } = (body ?? {}) as {
+  const { primary_color, secondary_color, social_links } = (body ?? {}) as {
     primary_color?: unknown
     secondary_color?: unknown
+    social_links?: unknown
   }
 
   if (primary_color !== undefined && (typeof primary_color !== 'string' || !isValidHexColor(primary_color))) {
@@ -49,9 +54,34 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'secondary_color must be a valid hex colour or null' }, { status: 400 })
   }
 
-  const updates: Record<string, string | null> = {}
+  let socialLinks: PartnerSocialLinks | undefined
+  if (social_links !== undefined) {
+    if (!social_links || typeof social_links !== 'object' || Array.isArray(social_links)) {
+      return NextResponse.json({ error: 'social_links must be an object' }, { status: 400 })
+    }
+    socialLinks = {}
+    const known = new Map(SOCIAL_PLATFORMS.map((p) => [p.key as string, p]))
+    for (const [key, raw] of Object.entries(social_links as Record<string, unknown>)) {
+      const platform = known.get(key)
+      if (!platform) {
+        return NextResponse.json({ error: `unknown social platform: ${key}` }, { status: 400 })
+      }
+      if (raw === null || (typeof raw === 'string' && raw.trim() === '')) continue // cleared
+      const url = normaliseSocialUrl(raw)
+      if (!url) {
+        return NextResponse.json(
+          { error: `${platform.label} must be a full https:// link` },
+          { status: 400 },
+        )
+      }
+      socialLinks[platform.key] = url
+    }
+  }
+
+  const updates: Record<string, string | null | PartnerSocialLinks> = {}
   if (primary_color !== undefined) updates.primary_color = primary_color as string
   if (secondary_color !== undefined) updates.secondary_color = (secondary_color as string | null) ?? null
+  if (socialLinks !== undefined) updates.social_links = socialLinks
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: 'no branding fields to update' }, { status: 400 })
   }
@@ -62,12 +92,12 @@ export async function PATCH(request: Request) {
     .from('partners')
     .update(updates)
     .eq('id', ctx.partnerId)
-    .select('primary_color, secondary_color')
+    .select(socialLinks !== undefined ? 'primary_color, secondary_color, social_links' : 'primary_color, secondary_color')
     .maybeSingle()
 
   if (error) {
     console.error('[partner/branding] update failed', error.message)
     return NextResponse.json({ error: 'could not save branding' }, { status: 500 })
   }
-  return NextResponse.json({ ok: true, ...data }, { status: 200 })
+  return NextResponse.json({ ok: true, ...((data ?? {}) as Record<string, unknown>) }, { status: 200 })
 }

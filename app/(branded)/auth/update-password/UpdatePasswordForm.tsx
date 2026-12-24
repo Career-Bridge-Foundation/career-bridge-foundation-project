@@ -3,8 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Eye, EyeOff, CheckCircle } from 'lucide-react'
-import { Header } from '@/components/layout/Header'
-import { Footer } from '@/components/layout/Footer'
+import { AuthHeader, AuthFooter } from '@/components/auth/AuthChrome'
 import { useBranding } from '@/components/branding/BrandingProvider'
 import { MIN_PASSWORD_LENGTH } from '@/lib/auth/passwordRecovery'
 
@@ -64,7 +63,7 @@ export function UpdatePasswordForm({ email, next }: { email: string | null; next
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Header variant="solid" />
+      <AuthHeader />
       <main className="flex-1 flex items-center justify-center px-6 py-16 pt-28">
         <div className="w-full max-w-[440px]">
           <div className="bg-white rounded-2xl border border-border-light shadow-lg p-8 md:p-10">
@@ -180,7 +179,7 @@ export function UpdatePasswordForm({ email, next }: { email: string | null; next
           </div>
         </div>
       </main>
-      <Footer />
+      <AuthFooter />
     </div>
   )
 }

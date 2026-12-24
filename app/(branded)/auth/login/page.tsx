@@ -4,14 +4,18 @@ import { useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
-import { Header } from '@/components/layout/Header'
-import { Footer } from '@/components/layout/Footer'
+import { AuthHeader, AuthFooter } from '@/components/auth/AuthChrome'
 import { useBranding } from '@/components/branding/BrandingProvider'
 import { createClient } from '@/lib/supabase/client'
 import { sanitizeNextPath } from '@/lib/auth/sanitizeNextPath'
 
 function LoginForm() {
   const branding = useBranding()
+  // Branding is only present on a partner subdomain (acme.evidentize.io).
+  const partnerMode = !!branding
+  const suspendedMessage = partnerMode
+    ? `Your access has been suspended. Contact ${branding.name} if you think this is a mistake.`
+    : 'Your access has been suspended. Contact the Evidentize team if you think this is a mistake.'
   const router = useRouter()
   const searchParams = useSearchParams()
   const urlError = searchParams.get('error')
@@ -32,7 +36,7 @@ function LoginForm() {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
       // Supabase reports a banned (admin-suspended) account as "User is banned".
-      setError(/banned/i.test(error.message) ? 'Your access has been suspended. Contact the Evidentize team if you think this is a mistake.' : error.message)
+      setError(/banned/i.test(error.message) ? suspendedMessage : error.message)
       setLoading(false)
       return
     }
@@ -41,6 +45,10 @@ function LoginForm() {
     // nextParam — login redirects client-side without callback's origin-prefixing,
     // so this validator is the only open-redirect guard on this path.
     const safeNext = sanitizeNextPath(nextParam)
+    // Partner subdomain: hand off to "/" with a full navigation so middleware
+    // decides on the server where this user goes (partner → Console, talent →
+    // Dashboard, someone this partner never invited → /not-invited).
+    if (partnerMode) { window.location.assign(safeNext); return }
     if (safeNext !== '/') { router.push(safeNext); return }
     // Redirect based on role
     if (data.user) {
@@ -78,11 +86,11 @@ function LoginForm() {
   }
 
   const displayError =
-    error || (urlError === 'account_suspended' ? 'Your access has been suspended. Contact the Evidentize team if you think this is a mistake.' : urlError)
+    error || (urlError === 'account_suspended' ? suspendedMessage : urlError)
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Header variant="solid" />
+      <AuthHeader />
       <main className="flex-1 flex items-center justify-center px-6 py-16 pt-28">
         <div className="w-full max-w-[440px]">
           <div className="bg-white rounded-2xl border border-border-light shadow-lg p-8 md:p-10">
@@ -95,7 +103,7 @@ function LoginForm() {
             </div>
 
             <p className="text-sm text-center text-gray-500 mb-8">
-              Sign in to continue your simulations
+              {partnerMode ? `Sign in to ${branding.name}` : 'Sign in to continue your simulations'}
             </p>
 
             {displayError && (
@@ -194,16 +202,23 @@ function LoginForm() {
               </button>
             </div>
 
-            <p className="text-center text-sm text-gray-500 mt-8">
-              Don&apos;t have an account?{' '}
-              <Link href="/auth/signup" className="text-link-blue hover:opacity-80 font-medium">
-                Sign up
-              </Link>
-            </p>
+            {/* Partner talents are provisioned by the partner: no open sign-up. */}
+            {partnerMode ? (
+              <p className="text-center text-xs text-gray-400 mt-8">
+                Accounts are created by {branding.name}. Use the invite link you were sent to get started.
+              </p>
+            ) : (
+              <p className="text-center text-sm text-gray-500 mt-8">
+                Don&apos;t have an account?{' '}
+                <Link href="/auth/signup" className="text-link-blue hover:opacity-80 font-medium">
+                  Sign up
+                </Link>
+              </p>
+            )}
           </div>
         </div>
       </main>
-      <Footer />
+      <AuthFooter />
     </div>
   )
 }

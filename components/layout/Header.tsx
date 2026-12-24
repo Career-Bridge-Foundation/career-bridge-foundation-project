@@ -42,6 +42,16 @@ const NAV_LINKS: {
   },
 ];
 
+// On a partner subdomain the site is the talent's own area, not a marketing
+// site: no "How It Works" / "About", and every link needs a session (signed-out
+// visitors only ever see the branded sign-in page there; middleware.ts).
+const PARTNER_NAV_LINKS: typeof NAV_LINKS = [
+  { label: "Dashboard", href: "/dashboard", homeHref: "/dashboard", requiresAuth: true },
+  { label: "Disciplines", href: "/simulations", homeHref: "/simulations", requiresAuth: true },
+  { label: "Portfolio", href: "/portfolio", homeHref: "/portfolio", requiresAuth: true },
+  { label: "Notifications", href: "/notifications", homeHref: "/notifications", requiresAuth: true },
+];
+
 function getInitials(name: string) {
   return name
     .split(" ")
@@ -58,6 +68,9 @@ export function Header({
   const scrolled = useScrolled();
   const isSolid = variant === "solid" || scrolled;
   const branding = useBranding();
+  // Branding is only ever present on a resolved partner subdomain.
+  const partnerMode = !!branding;
+  const navLinks = partnerMode ? PARTNER_NAV_LINKS : NAV_LINKS;
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -189,7 +202,7 @@ export function Header({
 
         {/* Centre nav links */}
         <nav className="hidden md:flex items-center gap-4 lg:gap-6 absolute left-1/2 -translate-x-1/2">
-          {NAV_LINKS.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
+          {navLinks.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
             const to = homeMode ? homeHref : href;
             const isExternal = to.startsWith("http");
             return isExternal ? (
@@ -339,7 +352,7 @@ export function Header({
             >
               Login
             </a>
-            <a
+            {!partnerMode && <a
               href="/auth/signup"
               className={cn(
                 "text-[10px] lg:text-xs font-medium uppercase tracking-brand-sm px-2.5 lg:px-5 py-1.5 lg:py-2.5 whitespace-nowrap",
@@ -347,7 +360,7 @@ export function Header({
               )}
             >
               Sign Up
-            </a>
+            </a>}
           </div>
         )}
 
@@ -407,7 +420,7 @@ export function Header({
           )}
         >
           <nav className="px-4 py-4 flex flex-col gap-1">
-            {NAV_LINKS.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
+            {navLinks.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
               const to = homeMode ? homeHref : href;
               const isExternal = to.startsWith("http");
               return isExternal ? (
@@ -478,13 +491,13 @@ export function Header({
               >
                 Login
               </Link>
-              <Link
+              {!partnerMode && <Link
                 href="/auth/signup"
                 onClick={closeMobileMenu}
                 className="text-center text-xs font-medium uppercase tracking-brand-sm px-4 py-2 bg-navy text-white"
               >
                 Sign Up
-              </Link>
+              </Link>}
             </div>
           )}
         </div>
