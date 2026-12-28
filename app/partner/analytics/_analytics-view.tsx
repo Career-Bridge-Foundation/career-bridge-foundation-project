@@ -6,9 +6,9 @@ const DISCIPLINE_NAME = new Map(disciplines.map((d) => [d.slug, d.name] as const
 
 function StatCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5">
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:block sm:p-5">
       <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</div>
-      <div className="mt-2 text-3xl font-bold text-navy">{value}</div>
+      <div className="text-2xl sm:mt-2 sm:text-3xl font-bold text-navy">{value}</div>
     </div>
   )
 }
@@ -30,7 +30,7 @@ export function AnalyticsView({ analytics }: { analytics: PartnerAnalytics }) {
   return (
     <div className="space-y-6">
       {/* Stat cards */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
         <StatCard label="Provisioned" value={provisioned} />
         <StatCard label="Started" value={started} />
         <StatCard label="Evaluated" value={evaluated} />
@@ -87,7 +87,8 @@ export function AnalyticsView({ analytics }: { analytics: PartnerAnalytics }) {
       {/* Per-discipline */}
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <h2 className="px-5 pt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">By discipline</h2>
-        <table className="mt-3 w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="mt-3 w-full min-w-[480px] text-sm">
           <thead>
             <tr className="border-y border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
               <th className="px-5 py-2 font-medium">Discipline</th>
@@ -107,6 +108,7 @@ export function AnalyticsView({ analytics }: { analytics: PartnerAnalytics }) {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   )

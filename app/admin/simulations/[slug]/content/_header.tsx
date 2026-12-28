@@ -59,10 +59,10 @@ export function EditorHeader({ slug, title }: EditorHeaderProps) {
 
   return (
     <div
-      className="sticky top-0 z-40 bg-white border-b px-6 py-3"
+      className="sticky top-0 z-40 bg-white border-b px-4 py-3 sm:px-6"
       style={{ borderColor: '#d5dce8', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}
     >
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         {/* Left: back + breadcrumb */}
         <div className="flex items-center gap-3 min-w-0">
           <Link
@@ -75,7 +75,7 @@ export function EditorHeader({ slug, title }: EditorHeaderProps) {
           </Link>
           <div className="min-w-0">
             <h1 className="text-sm font-semibold truncate" style={{ color: '#003359' }}>{title}</h1>
-            <p className="text-xs font-mono" style={{ color: 'rgba(0,51,89,0.4)' }}>{slug}</p>
+            <p className="truncate text-xs font-mono" style={{ color: 'rgba(0,51,89,0.4)' }}>{slug}</p>
           </div>
         </div>
 

@@ -96,9 +96,9 @@ export default async function ReviewerSimulationPage({
       </Link>
 
       {/* Header */}
-      <div className="bg-white rounded-lg border border-slate-200 px-6 py-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
+      <div className="bg-white rounded-lg border border-slate-200 px-4 py-5 sm:px-6">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
+          <div className="min-w-0 break-words">
             <h1 className="text-xl font-bold text-slate-900">{sim.title ?? sim.slug}</h1>
             <div className="flex items-center gap-3 mt-1 flex-wrap">
               {sim.discipline && <p className="text-sm text-slate-500">{sim.discipline}</p>}
@@ -132,10 +132,10 @@ export default async function ReviewerSimulationPage({
 
       {/* Certification */}
       <section className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100">
+        <div className="px-4 py-4 sm:px-6 border-b border-slate-100">
           <h2 className="text-sm font-semibold text-slate-900">Approval decision</h2>
         </div>
-        <div className="px-6 py-5">
+        <div className="px-4 py-5 sm:px-6">
           <CertifyForm slug={slug} currentStatus={currentStatus} currentNotes={sim.cert_notes ?? ''} />
         </div>
       </section>

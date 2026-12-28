@@ -5,7 +5,7 @@ import { BrandingProvider } from '@/components/branding/BrandingProvider'
 import { requirePartner } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { ConsoleNav } from './_console-nav'
-import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { ConsoleShell } from '@/components/layout/ConsoleShell'
 import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
 import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
 import { PushPrompt } from '@/components/notifications/PushPrompt'
@@ -50,32 +50,20 @@ export default async function PartnerConsoleLayout({ children }: { children: Rea
   return (
     <BrandingProvider value={branding}>
       <div style={brandVars as CSSProperties} className="min-h-screen bg-slate-50">
-        <div className="mx-auto flex max-w-6xl gap-8 px-6 py-8">
-          <aside className="w-64 shrink-0">
-            {branding?.logo_url_icon && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={branding.logo_url_icon}
-                alt={branding.name}
-                className="mb-4 h-8 w-8 rounded object-contain"
-              />
-            )}
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-teal">Partner Console</p>
-              <NotificationBell inboxHref="/partner/notifications" align="left" />
-            </div>
-            <h2 className="mb-6 text-lg font-bold leading-snug text-navy break-words">{partner?.name ?? 'Partner'}</h2>
-            <ConsoleNav />
-          </aside>
-          <main className="min-w-0 flex-1">
-            <div className="mb-4 overflow-hidden rounded-lg empty:hidden">
-              <EmailBouncingBanner />
-              <AnnouncementBanner />
-              <PushPrompt allowPrompt />
-            </div>
-            {children}
-          </main>
-        </div>
+        <ConsoleShell
+          label="Partner Console"
+          name={partner?.name ?? 'Partner'}
+          logoUrl={branding?.logo_url_icon}
+          inboxHref="/partner/notifications"
+          nav={<ConsoleNav />}
+        >
+          <div className="mb-4 overflow-hidden rounded-lg empty:hidden">
+            <EmailBouncingBanner />
+            <AnnouncementBanner />
+            <PushPrompt allowPrompt />
+          </div>
+          {children}
+        </ConsoleShell>
       </div>
     </BrandingProvider>
   )

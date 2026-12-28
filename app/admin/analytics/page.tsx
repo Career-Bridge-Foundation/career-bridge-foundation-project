@@ -58,7 +58,7 @@ export default async function AnalyticsPage() {
           </div>
         </Section>
         <Section title="Who has (and hasn't got) simulation results">
-          <div className="p-5 grid grid-cols-3 gap-3 text-center">
+          <div className="p-5 grid gap-3 sm:grid-cols-3 text-center">
             {[
               { label: 'Have results', value: funnel.withResults, href: '/admin/users?role=candidate&sim=results', cls: 'bg-emerald-50 text-emerald-700' },
               { label: 'Started, no result', value: funnel.startedNoResults, href: '/admin/users?role=candidate&sim=started_no_results', cls: 'bg-amber-50 text-amber-700' },

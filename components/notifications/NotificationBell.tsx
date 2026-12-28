@@ -18,6 +18,7 @@ type Props = {
   /** "dark" for a white icon over a dark or transparent header. */
   tone?: 'light' | 'dark'
   /** Which edge of the button the panel lines up with. */
+  /** 'left' is for console sidebars: opens rightwards once the sidebar shows (lg). */
   align?: 'left' | 'right'
   className?: string
 }
@@ -143,8 +144,9 @@ export function NotificationBell({ inboxHref, tone = 'light', align = 'right', c
           aria-label="Notifications"
           onKeyDown={onPanelKeyDown}
           className={cn(
-            'absolute top-full z-[60] mt-2 w-[min(400px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-xl',
-            align === 'right' ? 'right-0' : 'left-0',
+            // Phones: pinned to the screen edges, wherever the bell sits. Larger: drops from the bell.
+            'fixed inset-x-4 top-[4.5rem] z-[60] overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:w-[400px]',
+            align === 'right' ? 'sm:right-0' : 'sm:right-0 lg:left-0 lg:right-auto',
           )}
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">

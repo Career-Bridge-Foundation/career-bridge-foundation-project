@@ -115,7 +115,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ use
             {sessions.length === 0 ? (
               <p className="px-5 py-8 text-sm text-center" style={{ color: INK_MUTED }}>This user hasn&apos;t started a simulation.</p>
             ) : (
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-[#f8fafd]">
                     <th className="px-5 py-2">Simulation</th><th className="px-5 py-2">Status</th><th className="px-5 py-2">Verdict</th><th className="px-5 py-2 text-right">Score</th><th className="px-5 py-2">Started</th>
@@ -135,7 +135,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ use
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Section>
 

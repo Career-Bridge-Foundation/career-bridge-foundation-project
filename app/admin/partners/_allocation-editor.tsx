@@ -201,8 +201,8 @@ export function AllocationEditor({ partnerId, partnerName }: { partnerId: string
                   {allocations.length === 0 ? (
                     <p className="text-xs text-slate-400 italic">No allocation periods yet.</p>
                   ) : (
-                    <div className="overflow-hidden rounded-md border border-slate-200">
-                      <table className="w-full text-xs">
+                    <div className="overflow-x-auto rounded-md border border-slate-200">
+                      <table className="w-full min-w-[460px] text-xs">
                         <thead className="bg-slate-50 text-slate-500">
                           <tr>
                             <th className="text-left font-medium px-3 py-2">Committed</th>
@@ -251,7 +251,7 @@ export function AllocationEditor({ partnerId, partnerName }: { partnerId: string
                   <h3 className="text-xs font-semibold text-slate-700">
                     {editingId ? 'Edit allocation period' : 'New allocation period'}
                   </h3>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">Committed credits</label>
                       <input
@@ -278,7 +278,7 @@ export function AllocationEditor({ partnerId, partnerName }: { partnerId: string
                       <p className="mt-1 text-[11px] text-slate-400">Headroom before minting blocks.</p>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">Period start</label>
                       <input

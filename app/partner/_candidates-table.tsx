@@ -133,6 +133,17 @@ export function CandidatesTable({
 }) {
   const [editing, setEditing] = useState<PartnerCandidateWithProgress | null>(null)
 
+  const editButton = (c: PartnerCandidateWithProgress) =>
+    disciplineApiBase && (
+      <button
+        type="button"
+        onClick={() => setEditing(c)}
+        className="mt-1 text-xs font-medium text-teal hover:underline"
+      >
+        Edit
+      </button>
+    )
+
   return (
     <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
       {editing && disciplineApiBase && (
@@ -143,6 +154,72 @@ export function CandidatesTable({
           onClose={() => setEditing(null)}
         />
       )}
+      {/* Phones: one card per candidate. Eight columns can't fit. */}
+      <ul className="divide-y divide-slate-100 md:hidden">
+        {candidates.map((c) => {
+          const { started, evaluated, best, status } = candidateMeta(c)
+          const termsAccepted = c.platformTermsAccepted && c.programmeTermsAccepted
+          return (
+            <li key={c.candidateId} className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  {linkDetail ? (
+                    <Link href={`/partner/candidates/${c.candidateId}`} className="font-medium text-navy hover:underline">
+                      {c.fullName ?? 'Unnamed candidate'}
+                    </Link>
+                  ) : (
+                    <p className="font-medium text-slate-900">{c.fullName ?? 'Unnamed candidate'}</p>
+                  )}
+                  <p className="break-words text-xs text-slate-500">{c.email ?? '—'}</p>
+                </div>
+                <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[status]}`}>
+                  {status}
+                </span>
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                <div className="col-span-2">
+                  <dt className="text-xs text-slate-500">Disciplines</dt>
+                  <dd className="text-slate-700">
+                    {c.disciplines.map((slug) => DISCIPLINE_NAME.get(slug) ?? slug).join(', ') || '—'}
+                    <div>{editButton(c)}</div>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Progress</dt>
+                  <dd className="text-slate-700">{started === 0 ? '—' : `${evaluated}/${started} evaluated`}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Latest verdict</dt>
+                  <dd className="text-slate-700">{best ?? '—'}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-slate-500">Country</dt>
+                  <dd className="[&_select]:max-w-full"><CountryCell candidate={c} /></dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Tier</dt>
+                  <dd><TierCell country={c.country} /></dd>
+                </div>
+                {showAdminColumns && (
+                  <div>
+                    <dt className="text-xs text-slate-500">Terms</dt>
+                    <dd className={termsAccepted ? 'text-slate-700' : 'text-amber-700'}>{termsAccepted ? 'Accepted' : 'Pending'}</dd>
+                  </div>
+                )}
+              </dl>
+              <Link
+                href={`${PORTFOLIO_BASE_URL}/portfolio/${c.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-block text-xs font-medium text-teal hover:underline"
+              >
+                Public portfolio ↗
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto md:block">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -183,15 +260,7 @@ export function CandidatesTable({
                       </span>
                     ))}
                   </div>
-                  {disciplineApiBase && (
-                    <button
-                      type="button"
-                      onClick={() => setEditing(c)}
-                      className="mt-1 text-xs font-medium text-teal hover:underline"
-                    >
-                      Edit
-                    </button>
-                  )}
+                  {editButton(c)}
                 </td>
                 <td className="px-4 py-3 align-top">
                   <CountryCell candidate={c} />
@@ -232,6 +301,7 @@ export function CandidatesTable({
           })}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }

@@ -246,7 +246,7 @@ export function TeamManager({ members, currentUserId, currentRole, canManage, in
         {/* Add member form */}
         {showAdd && canManage && (
           <form onSubmit={handleAdd} className="px-6 py-5 border-b border-slate-200 bg-slate-50 space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
                 <input
@@ -327,14 +327,14 @@ export function TeamManager({ members, currentUserId, currentRole, canManage, in
 
               return (
                 <div key={member.user_id}>
-                  <div className="flex items-center gap-4 px-6 py-3">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6">
                     {/* Avatar */}
                     <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 bg-slate-100 border border-slate-200 text-slate-600">
                       {(member.email ?? '?')[0].toUpperCase()}
                     </div>
 
                     {/* Email + summary */}
-                    <div className="flex-1 min-w-0">
+                    <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
                       <div className="text-sm text-slate-900 font-medium truncate">
                         {member.email}
                         {isMe && <span className="ml-1.5 text-xs text-slate-400">(you)</span>}
@@ -378,7 +378,7 @@ export function TeamManager({ members, currentUserId, currentRole, canManage, in
 
                   {/* Expanded panel */}
                   {isOpen && !isSuperAdmin && (
-                    <div className="px-6 pb-5 pt-2 bg-slate-50 border-t border-slate-100 space-y-5">
+                    <div className="px-6 pb-5 pt-2 bg-slate-50 border-t border-slate-100 space-y-5 max-sm:px-4">
                       {/* Role change */}
                       {canManage && (
                         <div>

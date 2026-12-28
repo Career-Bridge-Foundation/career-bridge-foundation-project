@@ -266,7 +266,7 @@ export default function NewSimulationPage() {
               />
 
               {/* Industry / Type */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   id="industry"
                   label="Industry"
@@ -334,7 +334,7 @@ export default function NewSimulationPage() {
               </div>
 
               {/* Discipline / Video URL */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   id="discipline"
                   label="Discipline"

@@ -18,7 +18,7 @@ export function EditorTabs() {
   const { activeTab, setActiveTab } = useEditorStore()
 
   return (
-    <div className="border-b bg-white mt-[30px] px-6" style={{ borderColor: '#d5dce8' }}>
+    <div className="border-b bg-white mt-[30px] overflow-x-auto px-2 sm:px-6" style={{ borderColor: '#d5dce8' }}>
       <div className="flex gap-1">
         {TABS.map(({ key, label, Icon }) => {
           const isActive = activeTab === key
@@ -26,7 +26,7 @@ export function EditorTabs() {
             <button
               key={key}
               onClick={() => setActiveTab(key)}
-              className="relative flex items-center gap-2 px-3 py-3 text-sm font-medium transition-colors"
+              className="relative flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-medium transition-colors"
               style={{
                 color: isActive ? '#0d9488' : 'rgba(0,51,89,0.45)',
               }}

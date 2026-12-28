@@ -66,7 +66,7 @@ export function PartnerRow({
 
   return (
     <div ref={rowRef}>
-      <div className="px-6 py-4 flex items-center justify-between gap-4">
+      <div className="px-4 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
         <div className="min-w-0">
           <div className="text-sm font-medium text-slate-900 truncate">{partner.name}</div>
           <div className="text-xs text-slate-500 truncate">
@@ -78,7 +78,7 @@ export function PartnerRow({
             </div>
           )}
         </div>
-        <div className="shrink-0 flex items-center gap-3">
+        <div className="shrink-0 flex flex-wrap items-center gap-3">
           {partner.disciplines.length === 0 && (
             <button
               type="button"
@@ -119,14 +119,14 @@ export function PartnerRow({
       </div>
 
       {expanded && (
-        <div className="border-t border-slate-100 bg-slate-50/70 px-6 py-5">
-          <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-1 mb-4">
+        <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-5 sm:px-6">
+          <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1 mb-4">
             {DETAIL_TABS.map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setTab(key)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   tab === key ? 'bg-white text-navy shadow-sm' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
