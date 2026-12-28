@@ -7,15 +7,13 @@ import { useScrolled } from "@/hooks/useScrolled";
 import { cn } from "@/lib/cn";
 import { createClient } from "@/lib/supabase/client";
 import { useBranding } from "@/components/branding/BrandingProvider";
-import { isPartnerSubdomainLabel } from "@/lib/partners/branding";
+import { isPartnerSubdomainLabel, partnerOrigin } from "@/lib/partners/branding";
 import type { User } from "@supabase/supabase-js";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { EmailBouncingBanner } from "@/components/notifications/EmailBouncingBanner";
 import { AnnouncementBanner } from "@/components/notifications/AnnouncementBanner";
 import { PushPrompt } from "@/components/notifications/PushPrompt";
 import { forgetPushOnSignOut } from "@/lib/notifications/pushClient";
-
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "evidentize.io";
 
 interface HeaderProps {
   /** "transparent" fades in as white when scrolled (default).
@@ -49,7 +47,6 @@ const PARTNER_NAV_LINKS: typeof NAV_LINKS = [
   { label: "Dashboard", href: "/dashboard", homeHref: "/dashboard", requiresAuth: true },
   { label: "Disciplines", href: "/simulations", homeHref: "/simulations", requiresAuth: true },
   { label: "Portfolio", href: "/portfolio", homeHref: "/portfolio", requiresAuth: true },
-  { label: "Notifications", href: "/notifications", homeHref: "/notifications", requiresAuth: true },
 ];
 
 function getInitials(name: string) {
@@ -70,7 +67,6 @@ export function Header({
   const branding = useBranding();
   // Branding is only ever present on a resolved partner subdomain.
   const partnerMode = !!branding;
-  const navLinks = partnerMode ? PARTNER_NAV_LINKS : NAV_LINKS;
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -84,6 +80,8 @@ export function Header({
   // nav link below is the plain relative href it always was, since the
   // browser is already on the correct host by virtue of normal navigation.
   const [homeSubdomain, setHomeSubdomain] = useState<string | null>(null);
+  // A partner's talent keeps their own nav on the canonical host too.
+  const navLinks = partnerMode || homeSubdomain ? PARTNER_NAV_LINKS : NAV_LINKS;
 
   useEffect(() => {
     const supabase = createClient();
@@ -136,7 +134,7 @@ export function Header({
   // on the canonical host after the forced portfolio redirect.
   function resolveHref(href: string): string {
     if (!homeSubdomain || href.startsWith("http") || href.startsWith("/portfolio")) return href;
-    return `https://${homeSubdomain}.${ROOT_DOMAIN}${href}`;
+    return `${partnerOrigin(homeSubdomain, window.location.host)}${href}`;
   }
 
   useEffect(() => {

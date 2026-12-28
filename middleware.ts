@@ -83,8 +83,19 @@ export async function middleware(request: NextRequest) {
     // canonical host protected nothing and only stranded candidates with no
     // portfolio yet on app.evidentize.io with no way back to their own
     // subdomain.
-    if (subdomain && _p.startsWith('/portfolio/')) {
-      const canonicalBase = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://app.evidentize.io'
+    //
+    // /portfolio/edit is the talent's own editor, not a public portfolio. It
+    // stays on the subdomain, where they're signed in (sessions are per host).
+    if (subdomain && _p.startsWith('/portfolio/') && _p !== '/portfolio/edit') {
+      // Local dev (acme.localhost:3000) goes to app.localhost, the local
+      // stand-in for the live app host, and with a temporary redirect so
+      // browsers don't cache it. Not plain localhost: Next sees that as its
+      // own origin, makes the redirect relative, and it loops.
+      const [localName, localPort] = (request.headers.get('host') ?? '').split(':')
+      const isLocal = localName.toLowerCase().endsWith('.localhost')
+      const canonicalBase = isLocal
+        ? `http://app.localhost${localPort ? `:${localPort}` : ''}`
+        : process.env.NEXT_PUBLIC_BASE_URL ?? 'https://app.evidentize.io'
       const canonicalUrl = new URL(_p + request.nextUrl.search, canonicalBase)
       // Carry the subdomain the visitor came from, so the portfolio page's
       // "Back to Home" (and Header nav) can send them back to it instead of
@@ -92,7 +103,7 @@ export async function middleware(request: NextRequest) {
       if (!canonicalUrl.searchParams.has('from')) {
         canonicalUrl.searchParams.set('from', subdomain)
       }
-      return NextResponse.redirect(canonicalUrl, 308)
+      return NextResponse.redirect(canonicalUrl, isLocal ? 307 : 308)
     }
 
     if (subdomain) {

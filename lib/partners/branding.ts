@@ -41,6 +41,23 @@ export type PartnerBranding = {
 const TTL_MS = 60_000
 const cache = new Map<string, { value: PartnerBranding | null; at: number }>()
 
+// `next dev` only. Slow local networks regularly exceed the 2s limit, which
+// silently turned partner subdomains into the neutral site. Development waits
+// longer, logs failures and reuses the last good result; production builds
+// keep the 2s fail-to-neutral behaviour.
+const IS_DEV = process.env.NODE_ENV === 'development'
+const LOOKUP_TIMEOUT_MS = IS_DEV ? 10_000 : 2000
+
+/** Development only: log a failed lookup and fall back to the expired cache entry. */
+function devLookupFailed(subdomain: string, reason: string): PartnerBranding | null {
+  const stale = cache.get(subdomain)?.value ?? null
+  console.warn(
+    `[branding] lookup for "${subdomain}" failed (${reason}); ` +
+      (stale ? 'reusing the last good branding' : 'showing neutral branding'),
+  )
+  return stale
+}
+
 /**
  * Extract the partner subdomain from a host header, or null for the apex,
  * www, preview deploys, localhost without a partner label, or custom domains
@@ -53,7 +70,8 @@ export function subdomainFromHost(host: string | null): string | null {
   // Local dev support: careerbridge.localhost
   if (hostname.endsWith('.localhost')) {
     const label = hostname.slice(0, -'.localhost'.length)
-    return label || null
+    // Reserved here too, so app.localhost behaves like the live app host.
+    return label && !RESERVED_SUBDOMAINS.has(label) ? label : null
   }
 
   // Only the wildcard root is in scope; anything else → neutral.
@@ -122,9 +140,10 @@ export async function resolvePartnerBranding(
       {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
         // Don't let a slow DB stall every page; fail to neutral.
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
       },
     )
+    if (!res.ok && IS_DEV) return devLookupFailed(subdomain, `HTTP ${res.status}`)
     if (!res.ok) { cache.set(subdomain, { value: null, at: Date.now() }); return null }
     const rows = (await res.json()) as (Omit<PartnerBranding, 'social_links'> & { social_links?: unknown })[]
     const row = rows[0]
@@ -142,7 +161,8 @@ export async function resolvePartnerBranding(
       : null
     cache.set(subdomain, { value, at: Date.now() })
     return value
-  } catch {
+  } catch (err) {
+    if (IS_DEV) return devLookupFailed(subdomain, err instanceof Error ? err.name : 'unknown error')
     return null // network error, timeout, bad JSON — neutral.
   }
 }
