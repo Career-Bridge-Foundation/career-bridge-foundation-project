@@ -11,6 +11,11 @@ import { localParts, userTimezones } from './time'
 //   reminders.simulation_stalled   session in_progress, last activity 2 days
 //                                  ago, then 7.
 //
+// Not built on purpose: reminders.code_expiring. The spec wants it only if a
+// sponsor code's expiry applies to credits already held. It doesn't: the
+// published terms say "Credits do not expire once they are in your account"
+// (migration 20260824_001), and activation never checks a code's expiry.
+//
 // AC19, at most twice per subject: each send's dedupe key is
 // <event>:<subject>:<step>, so step 1 and step 2 can each happen once. The
 // subject of a credits reminder is the grant (a new grant restarts the

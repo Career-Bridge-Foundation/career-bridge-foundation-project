@@ -22,11 +22,11 @@ import {
   type SimulationPayload, type WelcomePayload,
 } from './templates/candidate'
 import {
-  candidateAssignedEmail,
+  candidateAssignedEmail, candidateRepliedInApp, mentorCommentEmail, mentorCommentInApp,
   candidateAssignedInApp, mentorDisciplineGrantedInApp, mentorDisciplineRevokedInApp,
   partnerDisciplineEmail, partnerDisciplineInApp, removedFromTeamEmail, submissionEvaluatedInApp,
   teamMemberJoinedInApp, teamMemberRemovedInApp,
-  type CandidateAssignedPayload, type MentorDisciplinePayload, type PartnerDisciplinePayload,
+  type CandidateAssignedPayload, type CandidateRepliedPayload, type MentorCommentPayload, type MentorDisciplinePayload, type PartnerDisciplinePayload,
   type RemovedFromTeamPayload, type SubmissionEvaluatedPayload, type TeamMemberPayload,
 } from './templates/programme'
 import { digestEmail, type DigestPayload } from './templates/digest'
@@ -85,10 +85,13 @@ import {
 // two Slice 1 ops alerts. Slice 2 adds the candidate, mentor and partner
 // lifecycle (section 19). Later slices add their events here.
 //
-// Not registered yet, because the features they report on don't exist:
-// mentoring.comment_added and review_queue.candidate_replied (no mentor
-// comments), credential.revoked by an admin (no admin revoke action; the
-// retake path is wired), simulation.assigned (reserved).
+// Registered but not raised yet: mentoring.comment_added and
+// review_queue.candidate_replied (no mentor comments feature; it calls
+// lib/notifications/mentoring.ts when built).
+// Not registered, because the features they report on don't exist:
+// credential.revoked by an admin (no admin revoke action; the retake path is
+// wired), simulation.assigned (reserved). reminders.code_expiring doesn't
+// apply: held credits never expire (see reminders.ts).
 
 export type SenderRule = 'partner' | 'neutral'
 
@@ -128,6 +131,8 @@ export type EventPayloads = {
   'mentoring.discipline_granted': MentorDisciplinePayload
   'mentoring.discipline_revoked': MentorDisciplinePayload
   'review_queue.submission_evaluated': SubmissionEvaluatedPayload
+  'mentoring.comment_added': MentorCommentPayload
+  'review_queue.candidate_replied': CandidateRepliedPayload
   'partner.team_member_joined': TeamMemberPayload
   'partner.team_member_removed': TeamMemberPayload
   'access.removed_from_team': RemovedFromTeamPayload
@@ -230,7 +235,13 @@ export type EventDef<P> = {
   push?: (payload: P) => PushContent
   /** Merge repeats into one unread inbox item within a window (section
    *  5.4.6), e.g. many redemptions in an hour. In-app only. */
-  collapse?: { key: (payload: P) => string; windowMinutes: number }
+  collapse?: {
+    key: (payload: P) => string
+    windowMinutes: number
+    /** Also merge the email and push: a repeat that joins an unread item
+     *  whose email is still being held adds neither. */
+    mergeDeliveries?: boolean
+  }
   /** Short description for the admin registry viewer and delivery log. */
   description: string
   inApp?: (payload: P, ctx: InAppCtx) => InAppContent
@@ -514,6 +525,28 @@ export const REGISTRY: Registry = {
     sender: 'partner',
     description: 'A candidate assigned to the mentor has new results.',
     inApp: submissionEvaluatedInApp,
+  },
+  'mentoring.comment_added': {
+    key: 'mentoring.comment_added',
+    category: 'mentoring',
+    channels: ['in_app', 'email', 'push'],
+    push: PUSH.mentorComment,
+    sender: 'partner',
+    emailDelayMinutes: 15,
+    skipEmailIfSeen: true,
+    collapse: { key: (p) => `mentoring.comment_added:${(p as MentorCommentPayload).sessionId}`, windowMinutes: 15, mergeDeliveries: true },
+    description: 'Mentor comment or shared note on a submission. Merged over 15 minutes. Not raised until mentor comments exist.',
+    inApp: mentorCommentInApp,
+    email: mentorCommentEmail,
+  },
+  'review_queue.candidate_replied': {
+    key: 'review_queue.candidate_replied',
+    category: 'review_queue',
+    channels: ['in_app', 'push'],
+    push: PUSH.candidateReplied,
+    sender: 'partner',
+    description: "Candidate replied to a mentor's comment. Not raised until mentor comments exist.",
+    inApp: candidateRepliedInApp,
   },
   'partner.team_member_joined': {
     key: 'partner.team_member_joined',

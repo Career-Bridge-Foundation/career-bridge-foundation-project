@@ -17,9 +17,11 @@ export const PUSH = {
   debriefReady: fixed('Your debrief summary is ready'),
   cvScriptsReady: fixed('Your CV suggestions are ready'),
   practiceFeedbackReady: fixed('Your practice feedback is ready'),
+  mentorComment: fixed('You have new feedback from your mentor', 'Open to read it.'),
   // Mentors, reviewers, content developers
   candidateAssigned: fixed('You have a new candidate to mentor'),
   submissionEvaluated: fixed('A submission is ready for your review'),
+  candidateReplied: fixed('A candidate replied to your feedback'),
   contentSubmitted: fixed('A simulation is ready for review'),
   contentComment: fixed('New review comments on a simulation'),
   // Partner admins

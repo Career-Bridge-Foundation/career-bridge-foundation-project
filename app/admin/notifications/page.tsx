@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Notifications' }
 
 // Staff inbox (admin, super_admin, content_developer). Admins also get the
-// delivery log, suppressions and announcements (Spec 23 sections 11, 16).
+// delivery log, suppressions, announcements, health and registry (Spec 23 sections 11, 16).
 export default async function AdminNotificationsPage() {
   const ctx = await getCurrentUserRole()
   if (!ctx) redirect('/auth/login?next=/admin/notifications')
@@ -25,6 +25,12 @@ export default async function AdminNotificationsPage() {
           </Link>
           <Link href="/admin/notifications/announcements" className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-navy hover:bg-slate-50">
             Announcements
+          </Link>
+          <Link href="/admin/notifications/health" className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-navy hover:bg-slate-50">
+            Health
+          </Link>
+          <Link href="/admin/notifications/registry" className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-navy hover:bg-slate-50">
+            Notification types
           </Link>
         </nav>
       )}

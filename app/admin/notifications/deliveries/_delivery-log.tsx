@@ -13,6 +13,7 @@ type Delivery = {
   recipient_user_id: string | null
   recipient_email: string | null
   event_key: string
+  channel: string
   category: string
   mandatory: boolean
   retryable: boolean
@@ -48,7 +49,10 @@ function fmt(iso: string) {
   return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-export function DeliveryLog({ events, initial }: { events: { key: string; description: string }[]; initial: Filters }) {
+/** embedded: one person's deliveries on their user page (section 16.1), so no
+ *  heading, filters or recipient column. */
+export function DeliveryLog({ events = [], initial, embedded = false }: { events?: { key: string; description: string }[]; initial: Filters; embedded?: boolean }) {
+  const columns = embedded ? 6 : 7
   const [filters, setFilters] = useState<Filters>(initial)
   const [draft, setDraft] = useState<Filters>(initial)
   const [items, setItems] = useState<Delivery[]>([])
@@ -121,18 +125,18 @@ export function DeliveryLog({ events, initial }: { events: { key: string; descri
   const input = 'min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal'
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex max-w-6xl flex-col gap-5'}>
+      {!embedded && <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-navy">Delivery log</h1>
-          <p className="mt-1 text-sm text-slate-500">Every email attempt, newest first. Content is never stored or shown.</p>
+          <p className="mt-1 text-sm text-slate-500">Every email and push attempt, newest first. Content is never stored or shown.</p>
         </div>
         <Link href="/admin/notifications/suppressions" className="text-sm font-medium text-navy underline underline-offset-2">
           Suppressions
         </Link>
-      </div>
+      </div>}
 
-      <form
+      {!embedded && <form
         className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
         onSubmit={(e) => {
           e.preventDefault()
@@ -179,17 +183,17 @@ export function DeliveryLog({ events, initial }: { events: { key: string; descri
             Clear
           </button>
         )}
-      </form>
+      </form>}
 
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">{notice}</p>}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className={cn('overflow-x-auto bg-white', !embedded && 'rounded-xl border border-slate-200')}>
         <table className="w-full min-w-[900px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th scope="col" className="px-4 py-3 font-semibold">Created</th>
-              <th scope="col" className="px-4 py-3 font-semibold">Recipient</th>
+              {!embedded && <th scope="col" className="px-4 py-3 font-semibold">Recipient</th>}
               <th scope="col" className="px-4 py-3 font-semibold">Event</th>
               <th scope="col" className="px-4 py-3 font-semibold">Status</th>
               <th scope="col" className="px-4 py-3 font-semibold">Attempts</th>
@@ -201,7 +205,7 @@ export function DeliveryLog({ events, initial }: { events: { key: string; descri
             {items.map((d) => (
               <tr key={d.id} className="border-t border-slate-100 align-top">
                 <td className="whitespace-nowrap px-4 py-3 text-slate-600">{fmt(d.created_at)}</td>
-                <td className="px-4 py-3">
+                {!embedded && <td className="px-4 py-3">
                   {d.recipient_user_id ? (
                     <Link href={`/admin/users/${d.recipient_user_id}`} className="font-mono text-xs text-navy underline underline-offset-2">
                       {d.recipient_user_id.slice(0, 8)}…
@@ -209,9 +213,10 @@ export function DeliveryLog({ events, initial }: { events: { key: string; descri
                   ) : (
                     <span className="text-slate-800">{d.recipient_email}</span>
                   )}
-                </td>
+                </td>}
                 <td className="px-4 py-3">
                   <span className="font-mono text-xs text-slate-800">{d.event_key}</span>
+                  <span className="ml-2 text-xs text-slate-500">{d.channel}</span>
                   {d.mandatory && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">required</span>}
                 </td>
                 <td className="px-4 py-3">
@@ -239,12 +244,12 @@ export function DeliveryLog({ events, initial }: { events: { key: string; descri
             ))}
             {!loading && !error && items.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-slate-500">No deliveries match.</td>
+                <td colSpan={columns} className="px-4 py-10 text-center text-slate-500">{embedded ? 'No emails or push notifications yet.' : 'No deliveries match.'}</td>
               </tr>
             )}
             {loading && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-slate-500">Loading…</td>
+                <td colSpan={columns} className="px-4 py-6 text-center text-slate-500">Loading…</td>
               </tr>
             )}
           </tbody>

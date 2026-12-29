@@ -162,6 +162,8 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
 
   // ── 3. Inbox items ───────────────────────────────────────
   const notificationIdByUser = new Map<string, string>()
+  // Repeats already covered by an email that hasn't gone out yet.
+  const covered = new Set<string>()
   let inAppUsers = def.inApp ? recipients.filter((r) => r.userId && allows(r, 'in_app')) : []
   if (inAppUsers.length && def.inApp) {
     const brand = await resolveBrand(senderFor(def, input.payload) === 'neutral' ? null : partnerId)
@@ -189,6 +191,16 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
         if (!error) notificationIdByUser.set(row.recipient_user_id as string, row.id as string)
       }
       inAppUsers = inAppUsers.filter((r) => !notificationIdByUser.has(r.userId as string))
+
+      if (def.collapse.mergeDeliveries && notificationIdByUser.size) {
+        const { data: held } = await supabaseServer
+          .from('notification_deliveries')
+          .select('recipient_user_id')
+          .in('notification_id', [...notificationIdByUser.values()])
+          .eq('channel', 'email')
+          .in('status', ['queued', 'scheduled'])
+        for (const row of held ?? []) covered.add(row.recipient_user_id as string)
+      }
     }
 
     if (inAppUsers.length) {
@@ -223,7 +235,7 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
     ? new Date(input.scheduledFor)
     : new Date(Date.now() + (def.emailDelayMinutes ?? 0) * 60_000)
   const later = scheduledFor.getTime() > Date.now() + 5_000
-  const emailRecipients = def.email ? recipients.filter((r) => allows(r, 'email')) : []
+  const emailRecipients = def.email ? recipients.filter((r) => allows(r, 'email') && !(r.userId && covered.has(r.userId))) : []
   const mandatoryEmail = isMandatory(def.category, 'email')
 
   // Digest routing (Slice 3): a person who chose daily or weekly email for
@@ -283,7 +295,7 @@ async function notifyUnsafe<K extends EventKey>(input: NotifyInput<K>): Promise<
   // only for people who turned push on for this category and have a device.
   // Sent straight away: an email delay doesn't hold the push back.
   let pushIds: string[] = []
-  const pushWanted = def.push ? recipients.filter((r) => r.userId && allows(r, 'push')).map((r) => r.userId as string) : []
+  const pushWanted = def.push ? recipients.filter((r) => r.userId && allows(r, 'push') && !covered.has(r.userId)).map((r) => r.userId as string) : []
   if (pushWanted.length) {
     const withDevices = await usersWithDevices(pushWanted)
     const pushUsers = pushWanted.filter((id) => withDevices.has(id))

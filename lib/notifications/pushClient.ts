@@ -8,7 +8,35 @@ export type PushSupport =
 
 const SW_PATH = '/sw.js'
 const HEARTBEAT_KEY = 'cb_push_heartbeat'
+// Set while push is on in this browser, so we can tell "permission was taken
+// away" from "never turned on" (section 11.6).
+const PUSH_ON_KEY = 'cb_push_on'
 const DAY = 86_400_000
+
+function rememberPushOn(on: boolean) {
+  try {
+    if (on) localStorage.setItem(PUSH_ON_KEY, '1')
+    else localStorage.removeItem(PUSH_ON_KEY)
+  } catch {
+    // storage blocked: only the "push has stopped" banner is lost
+  }
+}
+
+/** Push was on in this browser, but its permission has since been blocked
+ *  ('denied') or reset ('default'). Null if nothing is wrong. */
+export function pushPermissionLost(): 'denied' | 'default' | null {
+  try {
+    if (pushSupport() !== 'supported' || localStorage.getItem(PUSH_ON_KEY) !== '1') return null
+    const p = permission()
+    return p === 'denied' || p === 'default' ? p : null
+  } catch {
+    return null
+  }
+}
+
+/** The person closed the banner: don't show it again unless they turn push
+ *  back on and lose it again. */
+export const forgetPushPermissionLost = () => rememberPushOn(false)
 
 function isIos(): boolean {
   const ua = navigator.userAgent
@@ -84,6 +112,7 @@ export async function turnOnPush(args: { publicKey: string; enableDefaults: bool
     if (!res.ok) return { ok: false, reason: 'failed' }
     const body = (await res.json()) as { enabledCategories?: string[] }
     localStorage.setItem(HEARTBEAT_KEY, String(Date.now()))
+    rememberPushOn(true)
     return { ok: true, enabledCategories: body.enabledCategories ?? [] }
   } catch {
     return { ok: false, reason: 'failed' }
@@ -92,6 +121,7 @@ export async function turnOnPush(args: { publicKey: string; enableDefaults: bool
 
 /** Stop push in this browser, for this person. */
 export async function turnOffPush(reason: 'unsubscribed' | 'signed_out' = 'unsubscribed'): Promise<void> {
+  rememberPushOn(false)
   const sub = await currentSubscription().catch(() => null)
   if (!sub) return
   await fetch('/api/notifications/push', {
@@ -123,6 +153,7 @@ export async function pushHeartbeat(): Promise<void> {
     const sub = await currentSubscription()
     if (!sub) return
     localStorage.setItem(HEARTBEAT_KEY, String(Date.now()))
+    rememberPushOn(true) // browsers that turned push on before this was tracked
     await fetch('/api/notifications/push', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },

@@ -1,4 +1,4 @@
-import { supabaseServer } from '@/lib/supabase/server'
+import { createClient, supabaseServer } from '@/lib/supabase/server'
 import { disciplineLabel } from './context'
 import type { ActiveAnnouncement } from './announcements'
 
@@ -11,6 +11,14 @@ import type { ActiveAnnouncement } from './announcements'
 // disciplines. The inbox item and email for the same event are
 // access.discipline_removed (Slice 2); this banner says the same thing.
 // Dismissal is per revoked entitlement, so a later removal shows again.
+//
+// terms acceptance required: middleware sends a candidate with outstanding
+// terms to /accept-terms on their next page load. This banner reaches the
+// ones who already had a page open when new terms were published. It can't
+// be dismissed: it goes when they accept.
+//
+// The other two system banners live in the browser: email bouncing
+// (EmailBouncingBanner) and push permission revoked (PushPrompt).
 
 const WINDOW_DAYS = 14
 const KEY = 'partner_access_ended'
@@ -18,6 +26,32 @@ const KEY = 'partner_access_ended'
 export type SystemBanner = ActiveAnnouncement & { system: true; keys: string[] }
 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+export const TERMS_BANNER_ID = 'sys:terms_required'
+
+/** Same check as the middleware gate, as the signed-in candidate. */
+export async function termsRequired(ctx: { role: string }): Promise<SystemBanner | null> {
+  if (ctx.role !== 'candidate') return null
+  const supabase = await createClient()
+  const { data: outstanding, error } = await supabase.rpc('candidate_has_outstanding_terms')
+  if (error) throw new Error(error.message)
+  if (!outstanding) return null
+  return {
+    id: TERMS_BANNER_ID,
+    system: true,
+    keys: [],
+    title: 'Please accept the latest terms to carry on',
+    body: 'The terms have been updated. Your work, results and credentials are safe, and you can carry on as soon as you accept.',
+    severity: 'warning',
+    kind: 'legal',
+    ctaLabel: 'Review the terms',
+    ctaUrl: '/accept-terms',
+    windowStartsAt: null,
+    windowEndsAt: null,
+    endsAt: null,
+    dismissible: false,
+  }
+}
 
 export async function partnerAccessEnded(ctx: { userId: string; role: string }, now = new Date()): Promise<SystemBanner[]> {
   if (ctx.role !== 'candidate') return []

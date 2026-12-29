@@ -1,5 +1,5 @@
 import { absoluteUrl } from '../brand'
-import type { EmailCtx, EmailRender, InAppContent } from './types'
+import type { EmailCtx, EmailRender, InAppContent, InAppCtx } from './types'
 
 // Spec 23 sections 7.2 and 7.3, Slice 2: mentors and partner admins.
 // Candidate names are shown in-app only (the inbox is private to its
@@ -53,6 +53,46 @@ export function submissionEvaluatedInApp(p: SubmissionEvaluatedPayload): InAppCo
     body: 'Their evaluation is ready to review.',
     actionUrl: '/mentor',
   }
+}
+
+// ── mentoring.comment_added ──────────────────────────────────
+
+export type MentorCommentPayload = {
+  simulationTitle: string
+  resultsPath: string
+  /** Comments on the same attempt are merged (collapse key). */
+  sessionId: string
+}
+
+export function mentorCommentInApp(p: MentorCommentPayload, { count }: InAppCtx): InAppContent {
+  return {
+    title: count > 1 ? `${count} new comments on ${p.simulationTitle}` : `Your mentor commented on ${p.simulationTitle}`,
+    actionUrl: p.resultsPath,
+  }
+}
+
+/** Never quotes the comment: it is read behind sign-in. No count either, as
+ *  one email can stand for several comments. */
+export function mentorCommentEmail(p: MentorCommentPayload, { brand }: EmailCtx): EmailRender {
+  return {
+    kind: 'layout',
+    reason: `You received this because you have a mentor through ${brand.name}. You can switch mentor feedback emails off in your notification settings.`,
+    content: {
+      subject: `You have new feedback on ${p.simulationTitle}`,
+      preheader: 'Your mentor has left you feedback.',
+      heading: `You have new feedback on ${p.simulationTitle}`,
+      blocks: [{ kind: 'p', text: `Your mentor has left feedback on your work in ${p.simulationTitle}. Sign in to read it.` }],
+      cta: { label: 'Read your feedback', url: absoluteUrl(brand.appUrl, p.resultsPath) },
+    },
+  }
+}
+
+// ── review_queue.candidate_replied ───────────────────────────
+
+export type CandidateRepliedPayload = { candidateName: string; simulationTitle: string }
+
+export function candidateRepliedInApp(p: CandidateRepliedPayload): InAppContent {
+  return { title: `${p.candidateName} replied to your feedback on ${p.simulationTitle}`, actionUrl: '/mentor' }
 }
 
 // ── partner.team_member_joined / removed ─────────────────────

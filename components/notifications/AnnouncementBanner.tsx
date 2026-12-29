@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { AlertTriangle, Info, Megaphone, Wrench, X } from 'lucide-react'
 import { formatWindow, isSafeLink, linkify } from '@/lib/notifications/announcementFormat'
 
@@ -34,6 +35,7 @@ const STYLE: Record<Item['severity'], string> = {
 const REFRESH_MS = 10 * 60_000
 
 export function AnnouncementBanner() {
+  const pathname = usePathname()
   const [items, setItems] = useState<Item[]>([])
   const [hidden, setHidden] = useState<Set<string>>(new Set())
 
@@ -79,7 +81,10 @@ export function AnnouncementBanner() {
     })
   }
 
-  const visible = items.filter((i) => !hidden.has(i.id))
+  const visible = items.filter(
+    // No point asking for the terms on the page that shows them.
+    (i) => !hidden.has(i.id) && !(i.id === 'sys:terms_required' && pathname.startsWith('/accept-terms')),
+  )
   if (!visible.length) return null
 
   return (

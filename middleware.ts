@@ -309,6 +309,12 @@ export async function middleware(request: NextRequest) {
   // data (RLS / signed token), so they are exempt from dashboard isolation and
   // from the terms gate (the inbox carries the "accept new terms" notice).
   const isNotificationsApiPath = pathname.startsWith('/api/notifications')
+  // Banners (Spec 23 section 11) load in every console, so every role needs
+  // this API. Only the list is exempt from the terms gate below: for a
+  // candidate with terms outstanding it returns the "accept the terms" banner
+  // and nothing else (app/api/announcements/active/route.ts).
+  const isAnnouncementsApiPath = pathname.startsWith('/api/announcements/')
+  const isActiveBannersPath = pathname === '/api/announcements/active'
   const isUnsubscribePath = pathname.startsWith('/unsubscribe') || pathname.startsWith('/api/unsubscribe')
   // The "not invited by this partner" page signs the user out; it must render
   // for every role and before terms acceptance, or it would redirect-loop
@@ -316,7 +322,7 @@ export async function middleware(request: NextRequest) {
   const isNotInvitedPath = pathname === '/not-invited'
   const isSharedPath =
     isAuthPath || isAccountPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath ||
-    isNotificationsApiPath || isUnsubscribePath || isNotInvitedPath
+    isNotificationsApiPath || isAnnouncementsApiPath || isUnsubscribePath || isNotInvitedPath
   // Deliberately narrower than isSharedPath: /account is NOT exempt from the
   // candidate acceptance gate below. Spec 19 requires "no catalogue, practice
   // OR PROFILE data from any route" until both documents are accepted — the
@@ -325,7 +331,7 @@ export async function middleware(request: NextRequest) {
   // have let a gated candidate keep reading/editing /account/profile.
   const isAcceptanceGateExempt =
     isAuthPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath ||
-    isNotificationsApiPath || isUnsubscribePath || isNotInvitedPath
+    isNotificationsApiPath || isActiveBannersPath || isUnsubscribePath || isNotInvitedPath
 
   const DASHBOARD_ONLY_PATHS: Record<string, string> = {
     reviewer: '/reviewer',
