@@ -548,7 +548,7 @@ export function CodesView({
           <h2 className="text-base font-semibold text-navy">
             Your codes{filteredCodes.length > 0 ? ` (${filteredCodes.length})` : ''}
           </h2>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {STATUS_FILTERS.map((s) => (
               <button
                 key={s}
@@ -667,7 +667,7 @@ function CodeTable({
                   <button
                     type="button"
                     onClick={() => onToggleExpand(c.id)}
-                    className="font-mono tracking-widest text-navy hover:underline"
+                    className="whitespace-nowrap font-mono tracking-widest text-navy hover:underline"
                   >
                     {c.display_code}
                   </button>

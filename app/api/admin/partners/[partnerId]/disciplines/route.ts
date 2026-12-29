@@ -3,6 +3,9 @@ import { requireSuperAdmin } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { grantableDisciplines } from '@/lib/disciplines-data'
 import { getPartnerDisciplineRange } from '@/lib/partners/disciplineRange'
+import { notify } from '@/lib/notifications'
+import { notifyDisciplinesRemoved } from '@/lib/notifications/lifecycle'
+import { disciplineLabel, partnerAdminUserIds } from '@/lib/notifications/context'
 
 export const runtime = 'nodejs'
 
@@ -129,6 +132,14 @@ export async function PUT(
 
     const now = new Date().toISOString()
 
+    // Range before this change, to tell the partner what was added/removed.
+    const { data: beforeRows } = await supabaseServer
+      .from('partner_disciplines')
+      .select('discipline')
+      .eq('partner_id', partnerId)
+      .is('revoked_at', null)
+    const before = new Set((beforeRows ?? []).map((r) => r.discipline as string))
+
     // ── 1. RANGE — reactivate/insert desired, soft-revoke the rest ──
     if (desired.length) {
       const { error: upErr } = await supabaseServer
@@ -169,7 +180,7 @@ export async function PUT(
       .eq('granted_by_partner', partnerId)
       .is('revoked_at', null)
     if (desired.length) revokeEnts = revokeEnts.not('discipline', 'in', `(${desired.join(',')})`)
-    const { data: revoked, error: revEntErr } = await revokeEnts.select('id')
+    const { data: revoked, error: revEntErr } = await revokeEnts.select('id, candidate_id, discipline')
     if (revEntErr) {
       console.error('[admin/partners/disciplines PUT] entitlement revoke failed', revEntErr)
       return NextResponse.json(
@@ -179,6 +190,30 @@ export async function PUT(
         },
         { status: 500 }
       )
+    }
+
+    // ── 3. NOTIFY (Spec 23 AC17) — never fails the request ──
+    const added = desired.filter((d) => !before.has(d))
+    const removed = [...before].filter((d) => !desired.includes(d))
+    const changeId = `admin:${partnerId}:${now}`
+    const affected = await notifyDisciplinesRemoved({
+      partnerId,
+      rows: (revoked ?? []).map((r) => ({ candidate_id: r.candidate_id as string, discipline: r.discipline as string })),
+      changeId,
+    })
+    if (added.length || removed.length) {
+      const admins = await partnerAdminUserIds(partnerId)
+      if (admins.length) {
+        await notify({
+          eventKey: 'partner.discipline_changed',
+          recipients: admins.map((userId) => ({ userId })),
+          partnerId,
+          actorUserId: ctx.userId,
+          subject: { type: 'partner', id: partnerId },
+          payload: { added: added.map(disciplineLabel), removed: removed.map(disciplineLabel), affectedCandidates: affected },
+          dedupeKey: `partner.discipline_changed:${changeId}`,
+        })
+      }
     }
 
     return NextResponse.json({

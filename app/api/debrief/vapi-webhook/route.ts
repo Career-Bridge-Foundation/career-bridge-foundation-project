@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { generateDebriefSummary } from "@/lib/debrief/generateSummary";
 import type { DebriefQuestion } from "@/types/database";
+import { reportVapiFailure } from "@/lib/notifications/opsAlerts";
 
 type VapiCall = {
   id: string;
@@ -117,6 +118,7 @@ export async function POST(request: NextRequest) {
         vapiCallId,
         debriefId,
       });
+      await reportVapiFailure({ stage: "Webhook: debrief not found", debriefId: debriefId ?? null, detail: `no debrief for call ${vapiCallId}` });
       return new Response(JSON.stringify({ received: true }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -135,6 +137,7 @@ export async function POST(request: NextRequest) {
         debrief_id: debriefRecord.id,
         error: err instanceof Error ? err.message : String(err),
       });
+      await reportVapiFailure({ stage: "Summary generation", debriefId: debriefRecord.id, detail: err instanceof Error ? err.message : String(err) });
     }
 
     const { error: updateError } = await supabaseServer
@@ -152,6 +155,7 @@ export async function POST(request: NextRequest) {
         debrief_id: debriefRecord.id,
         error: updateError.message,
       });
+      await reportVapiFailure({ stage: "Saving the debrief", debriefId: debriefRecord.id, detail: updateError.message });
     } else {
       console.log("[vapi-webhook] debrief ready for review:", {
         debrief_id: debriefRecord.id,

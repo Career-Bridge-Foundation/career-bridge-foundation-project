@@ -5,6 +5,10 @@ import { BrandingProvider } from '@/components/branding/BrandingProvider'
 import { requireMentor } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { MentorNav } from './_mentor-nav'
+import { ConsoleShell } from '@/components/layout/ConsoleShell'
+import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
+import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
+import { PushPrompt } from '@/components/notifications/PushPrompt'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,22 +49,20 @@ export default async function MentorConsoleLayout({ children }: { children: Reac
   return (
     <BrandingProvider value={branding}>
       <div style={brandVars as CSSProperties} className="min-h-screen bg-slate-50">
-        <div className="mx-auto flex max-w-6xl gap-8 px-6 py-8">
-          <aside className="w-64 shrink-0">
-            {branding?.logo_url_icon && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={branding.logo_url_icon}
-                alt={branding.name}
-                className="mb-4 h-8 w-8 rounded object-contain"
-              />
-            )}
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-teal">Mentor Console</p>
-            <h2 className="mb-6 text-lg font-bold leading-snug text-navy break-words">{partner?.name ?? 'Mentor'}</h2>
-            <MentorNav />
-          </aside>
-          <main className="min-w-0 flex-1">{children}</main>
-        </div>
+        <ConsoleShell
+          label="Mentor Console"
+          name={partner?.name ?? 'Mentor'}
+          logoUrl={branding?.logo_url_icon}
+          inboxHref="/mentor/notifications"
+          nav={<MentorNav />}
+        >
+          <div className="mb-4 overflow-hidden rounded-lg empty:hidden">
+            <EmailBouncingBanner />
+            <AnnouncementBanner />
+            <PushPrompt allowPrompt />
+          </div>
+          {children}
+        </ConsoleShell>
       </div>
     </BrandingProvider>
   )

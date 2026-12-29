@@ -10,6 +10,8 @@
  * This module does not gate access. Branding ≠ authorisation.
  */
 
+import { sanitizeSocialLinks, type PartnerSocialLinks } from '@/lib/partners/socialLinks'
+
 export const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? 'evidentize.io'
 
 // Labels that must never resolve to a partner, even if one somehow ended up
@@ -30,12 +32,31 @@ export type PartnerBranding = {
   logo_url_on_dark: string | null
   primary_color: string | null
   secondary_color: string | null
+  /** Partner socials for the branded footer. Optional: consoles don't need them. */
+  social_links?: PartnerSocialLinks
 }
 
 // Best-effort in-memory cache (per warm Edge invocation). TTL keeps branding
 // edits propagating within a minute without a DB hit on every request.
 const TTL_MS = 60_000
 const cache = new Map<string, { value: PartnerBranding | null; at: number }>()
+
+// `next dev` only. Slow local networks regularly exceed the 2s limit, which
+// silently turned partner subdomains into the neutral site. Development waits
+// longer, logs failures and reuses the last good result; production builds
+// keep the 2s fail-to-neutral behaviour.
+const IS_DEV = process.env.NODE_ENV === 'development'
+const LOOKUP_TIMEOUT_MS = IS_DEV ? 10_000 : 2000
+
+/** Development only: log a failed lookup and fall back to the expired cache entry. */
+function devLookupFailed(subdomain: string, reason: string): PartnerBranding | null {
+  const stale = cache.get(subdomain)?.value ?? null
+  console.warn(
+    `[branding] lookup for "${subdomain}" failed (${reason}); ` +
+      (stale ? 'reusing the last good branding' : 'showing neutral branding'),
+  )
+  return stale
+}
 
 /**
  * Extract the partner subdomain from a host header, or null for the apex,
@@ -49,7 +70,8 @@ export function subdomainFromHost(host: string | null): string | null {
   // Local dev support: careerbridge.localhost
   if (hostname.endsWith('.localhost')) {
     const label = hostname.slice(0, -'.localhost'.length)
-    return label || null
+    // Reserved here too, so app.localhost behaves like the live app host.
+    return label && !RESERVED_SUBDOMAINS.has(label) ? label : null
   }
 
   // Only the wildcard root is in scope; anything else → neutral.
@@ -85,6 +107,19 @@ export function partnerAppUrl(subdomain: string | null | undefined, fallbackAppU
   return subdomain ? `https://${subdomain}.${ROOT_DOMAIN}` : fallbackAppUrl
 }
 
+/**
+ * Origin of a partner's subdomain as seen from `currentHost` — keeps local dev
+ * (acme.localhost:3000) on localhost instead of jumping to production.
+ */
+export function partnerOrigin(subdomain: string, currentHost: string | null): string {
+  const host = (currentHost ?? '').toLowerCase()
+  const [hostname, port] = host.split(':')
+  if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
+    return `http://${subdomain}.localhost${port ? `:${port}` : ''}`
+  }
+  return `https://${subdomain}.${ROOT_DOMAIN}`
+}
+
 export async function resolvePartnerBranding(
   subdomain: string,
 ): Promise<PartnerBranding | null> {
@@ -98,19 +133,36 @@ export async function resolvePartnerBranding(
   try {
     const res = await fetch(
       `${url}/rest/v1/partner_public_branding?subdomain=eq.${encodeURIComponent(subdomain)}` +
-        `&select=id,name,logo_url_icon,logo_url_on_light,logo_url_on_dark,primary_color,secondary_color&limit=1`,
+        // select=* rather than a column list: the view only exposes
+        // presentation columns, and this keeps branding working whether or
+        // not social_links (20261224_005) has been applied yet.
+        `&select=*&limit=1`,
       {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
         // Don't let a slow DB stall every page; fail to neutral.
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
       },
     )
+    if (!res.ok && IS_DEV) return devLookupFailed(subdomain, `HTTP ${res.status}`)
     if (!res.ok) { cache.set(subdomain, { value: null, at: Date.now() }); return null }
-    const rows = (await res.json()) as PartnerBranding[]
-    const value = rows[0] ?? null
+    const rows = (await res.json()) as (Omit<PartnerBranding, 'social_links'> & { social_links?: unknown })[]
+    const row = rows[0]
+    const value: PartnerBranding | null = row
+      ? {
+          id: row.id,
+          name: row.name,
+          logo_url_icon: row.logo_url_icon ?? null,
+          logo_url_on_light: row.logo_url_on_light ?? null,
+          logo_url_on_dark: row.logo_url_on_dark ?? null,
+          primary_color: row.primary_color ?? null,
+          secondary_color: row.secondary_color ?? null,
+          social_links: sanitizeSocialLinks(row.social_links),
+        }
+      : null
     cache.set(subdomain, { value, at: Date.now() })
     return value
-  } catch {
+  } catch (err) {
+    if (IS_DEV) return devLookupFailed(subdomain, err instanceof Error ? err.name : 'unknown error')
     return null // network error, timeout, bad JSON — neutral.
   }
 }

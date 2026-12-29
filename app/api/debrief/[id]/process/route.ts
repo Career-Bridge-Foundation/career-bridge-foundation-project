@@ -2,6 +2,9 @@ import { NextRequest } from "next/server";
 import { createClient, supabaseServer } from "@/lib/supabase/server";
 import { generateDebriefSummary } from "@/lib/debrief/generateSummary";
 import type { DebriefQuestion } from "@/types/database";
+import { notify } from "@/lib/notifications";
+import { candidateContext, resultsPath, simulationTitle } from "@/lib/notifications/context";
+import { reportVapiFailure } from "@/lib/notifications/opsAlerts";
 
 export const maxDuration = 60;
 
@@ -121,6 +124,7 @@ export async function POST(
     );
   } catch (err) {
     console.error("[debrief/process] summary generation failed:", err);
+    await reportVapiFailure({ stage: "Summary generation", debriefId: id, detail: err instanceof Error ? err.message : String(err) });
     // Continue — transcript is still stored; candidate sees fallback UI
   }
 
@@ -138,10 +142,36 @@ export async function POST(
 
   if (updateError || !updated) {
     console.error("[debrief/process] update failed:", updateError?.message);
+    await reportVapiFailure({ stage: "Saving the debrief", debriefId: id, detail: updateError?.message ?? "no row returned" });
     return new Response(JSON.stringify({ error: "Failed to save debrief" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
+  }
+
+  // Spec 23: debrief.ready. In-app now; the email waits 10 minutes and is
+  // dropped if the candidate reviews it in DebriefModal first (which calls
+  // /api/notifications/seen). Never throws.
+  const debriefUserId = updated.user_id as string | null;
+  const debriefSessionId = updated.session_id as string | null;
+  if (debriefUserId && debriefSessionId) {
+    const { data: sess } = await supabaseServer
+      .from("simulation_sessions")
+      .select("simulation_slug")
+      .eq("id", debriefSessionId)
+      .maybeSingle();
+    const slug = sess?.simulation_slug as string | undefined;
+    if (slug) {
+      const [ctx, title] = await Promise.all([candidateContext(debriefUserId), simulationTitle(slug)]);
+      await notify({
+        eventKey: "debrief.ready",
+        recipients: [{ userId: debriefUserId }],
+        partnerId: ctx.partnerId,
+        subject: { type: "debrief", id: id },
+        payload: { simulationTitle: title, resultsPath: resultsPath(slug, debriefSessionId) },
+        dedupeKey: `debrief.ready:${id}`,
+      });
+    }
   }
 
   return new Response(JSON.stringify(updated), {

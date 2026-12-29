@@ -8,6 +8,7 @@ import { supabaseServer } from '@/lib/supabase/server'
 import { isBanned } from '@/lib/admin/directory'
 import { RoleBadge, Section, StatTile, INK_MUTED } from '../../_ui'
 import { UserEditor } from './_user-editor'
+import { DeliveryLog } from '../../notifications/deliveries/_delivery-log'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +28,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ use
   const user = authData?.user
   if (!user) notFound()
 
-  const [roleRes, profileRes, portfolioRes, sessionsRes, resultsRes, credsRes, partnersRes, simsRes] = await Promise.all([
+  const [roleRes, profileRes, portfolioRes, sessionsRes, resultsRes, credsRes, partnersRes, simsRes, inboxRes] = await Promise.all([
     supabaseServer.from('user_roles').select('role, partner_id, created_at, granted_by').eq('user_id', userId).maybeSingle(),
     supabaseServer.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
     supabaseServer.from('portfolio_profiles').select('id, slug, is_public, country, provisioned_by_partner').eq('user_id', userId).maybeSingle(),
@@ -36,6 +37,8 @@ export default async function UserDetailPage({ params }: { params: Promise<{ use
     supabaseServer.from('credential_issuances').select('id, simulation_id, status, issued_at, certifier_credential_url').eq('candidate_user_id', userId),
     supabaseServer.from('partners').select('id, name, status').order('name'),
     supabaseServer.from('simulations').select('slug, title'),
+    // Spec 23 16.1 and 13.2.3: which notifications and when, never their text.
+    supabaseServer.from('notifications').select('id, event_key, created_at, read_at').eq('recipient_user_id', userId).order('created_at', { ascending: false }).limit(20),
   ])
 
   const portfolio = portfolioRes.data
@@ -115,7 +118,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ use
             {sessions.length === 0 ? (
               <p className="px-5 py-8 text-sm text-center" style={{ color: INK_MUTED }}>This user hasn&apos;t started a simulation.</p>
             ) : (
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-[#f8fafd]">
                     <th className="px-5 py-2">Simulation</th><th className="px-5 py-2">Status</th><th className="px-5 py-2">Verdict</th><th className="px-5 py-2 text-right">Score</th><th className="px-5 py-2">Started</th>
@@ -135,7 +138,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ use
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Section>
 
@@ -177,6 +180,35 @@ export default async function UserDetailPage({ params }: { params: Promise<{ use
           isSelf={ctx.userId === userId}
         />
       </div>
+
+      <Section title="Emails and push" action={{ href: `/admin/notifications/deliveries?userId=${userId}`, label: 'Filter in the delivery log' }}>
+        <DeliveryLog embedded initial={{ status: '', event: '', email: '', userId }} />
+      </Section>
+
+      <Section title="In-app notifications (latest 20)">
+        {inboxRes.error ? (
+          <p className="px-5 py-8 text-center text-sm text-red-700">Couldn&apos;t load in-app notifications.</p>
+        ) : (inboxRes.data ?? []).length === 0 ? (
+          <p className="px-5 py-8 text-sm text-center" style={{ color: INK_MUTED }}>No in-app notifications yet.</p>
+        ) : (
+          <div className="overflow-x-auto"><table className="w-full min-w-[480px] text-sm">
+            <thead>
+              <tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-[#f8fafd]">
+                <th scope="col" className="px-5 py-2">Event</th><th scope="col" className="px-5 py-2">Created</th><th scope="col" className="px-5 py-2">Read</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(inboxRes.data ?? []).map(n => (
+                <tr key={n.id as string} className="border-t border-slate-100">
+                  <td className="px-5 py-2.5 font-mono text-xs text-navy">{n.event_key as string}</td>
+                  <td className="px-5 py-2.5 text-slate-600 whitespace-nowrap">{format(new Date(n.created_at as string), 'd MMM yyyy, HH:mm')}</td>
+                  <td className="px-5 py-2.5 text-slate-600 whitespace-nowrap">{n.read_at ? format(new Date(n.read_at as string), 'd MMM yyyy, HH:mm') : 'Unread'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+      </Section>
     </div>
   )
 }

@@ -274,7 +274,7 @@ export function CommentablePage({ slug, reviewerId, videoUrl, videoTranscript, b
       {/* ── Video section ─────────────────────────────────────────────────── */}
       {videoUrl && (
         <section className="bg-white rounded-lg border border-slate-200 overflow-hidden mb-6">
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-4 py-4 sm:px-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <div className="flex items-center gap-2">
               <Video size={15} className="text-slate-400" />
               <h2 className="text-sm font-semibold text-slate-900">Video</h2>
@@ -282,17 +282,17 @@ export function CommentablePage({ slug, reviewerId, videoUrl, videoTranscript, b
             <span className="text-xs text-slate-400 select-none">Pause and comment at any moment</span>
           </div>
 
-          <div className="px-6 pt-5">
+          <div className="px-4 pt-5 sm:px-6">
             <VideoPlayer videoUrl={videoUrl} videoRef={videoRef} />
 
             {/* Comment at current time */}
-            <div className="mt-3 flex items-center justify-between">
+            <div className="mt-3 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <p className="text-xs text-slate-400">
                 Pause the video at the moment you want to comment, then click the button.
               </p>
               <button
                 onClick={openVideoComment}
-                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-700 transition-colors shrink-0 ml-4"
+                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-700 transition-colors shrink-0"
               >
                 <MessageSquarePlus size={13} />
                 Comment at this moment
@@ -320,7 +320,7 @@ export function CommentablePage({ slug, reviewerId, videoUrl, videoTranscript, b
 
           {/* Video comments timeline */}
           {(videoComments.length > 0 || loadingComments) && (
-            <div className="px-6 py-4 border-t border-slate-100 mt-4">
+            <div className="px-4 py-4 sm:px-6 border-t border-slate-100 mt-4">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-widest mb-3">
                 Comments ({videoComments.length})
               </p>
@@ -348,11 +348,11 @@ export function CommentablePage({ slug, reviewerId, videoUrl, videoTranscript, b
       {/* ── Brief ─────────────────────────────────────────────────────────── */}
       {brief && (
         <section className="bg-white rounded-lg border border-slate-200 overflow-hidden mb-6">
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-4 py-4 sm:px-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h2 className="text-sm font-semibold text-slate-900">Brief</h2>
             <CommentHint />
           </div>
-          <div className="px-6 py-5">
+          <div className="px-4 py-5 sm:px-6">
             <div data-section="brief" className="select-text">
               <p className="text-sm text-slate-700 leading-relaxed">{brief}</p>
             </div>
@@ -369,7 +369,7 @@ export function CommentablePage({ slug, reviewerId, videoUrl, videoTranscript, b
       {/* ── Prompts ──────────────────────────────────────────────────────── */}
       {prompts.length > 0 && (
         <section className="bg-white rounded-lg border border-slate-200 overflow-hidden mb-6">
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-4 py-4 sm:px-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h2 className="text-sm font-semibold text-slate-900">Prompts ({prompts.length})</h2>
             <CommentHint />
           </div>
@@ -377,7 +377,7 @@ export function CommentablePage({ slug, reviewerId, videoUrl, videoTranscript, b
             {prompts.map((p, i) => {
               const key = `prompt-${p.id}`
               return (
-                <div key={p.id} className="px-6 py-4">
+                <div key={p.id} className="px-4 py-4 sm:px-6">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="text-xs font-bold text-teal bg-teal/10 rounded px-2 py-0.5">{i + 1}</span>
                     <span className="text-sm font-medium text-slate-900">{p.title}</span>
@@ -412,14 +412,14 @@ export function CommentablePage({ slug, reviewerId, videoUrl, videoTranscript, b
       {/* ── Rubric ───────────────────────────────────────────────────────── */}
       {rubric && (
         <section className="bg-white rounded-lg border border-slate-200 overflow-hidden mb-6">
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-4 py-4 sm:px-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h2 className="text-sm font-semibold text-slate-900">Rubric</h2>
-            <span className="text-xs text-slate-400 flex items-center gap-3">
+            <span className="text-xs text-slate-400 flex flex-wrap items-center gap-x-3">
               <span>v{rubric.version} · {rubric.model} · max {rubric.max_score}</span>
               <CommentHint />
             </span>
           </div>
-          <div className="px-6 py-5">
+          <div className="px-4 py-5 sm:px-6">
             <p className="text-xs font-medium text-slate-500 uppercase tracking-widest mb-2">System prompt</p>
             <div data-section="rubric" className="select-text">
               <pre className="text-xs text-slate-700 whitespace-pre-wrap font-mono leading-relaxed bg-slate-50 rounded-md p-4 border border-slate-100">

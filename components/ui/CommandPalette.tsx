@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { LayoutDashboard, Plus, FileText, Settings, LogOut, Search } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { forgetPushOnSignOut } from '@/lib/notifications/pushClient'
 
 interface CommandPaletteProps {
   open: boolean
@@ -40,6 +41,7 @@ export function CommandPalette({ open, onClose, simulations = [] }: CommandPalet
   async function logout() {
     onClose()
     const supabase = createClient()
+    await forgetPushOnSignOut()
     await supabase.auth.signOut()
     router.push('/auth/login')
   }

@@ -12,10 +12,12 @@ import {
   ChevronRight,
   BarChart3,
   UserCog,
+  Bell,
   X,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import Image from 'next/image'
+import { forgetPushOnSignOut } from '@/lib/notifications/pushClient'
 
 type StaffRole = 'admin' | 'super_admin' | 'content_developer' | string
 
@@ -63,6 +65,13 @@ const ALL_NAV = [
     roles: ['super_admin'],
   },
   {
+    href: '/admin/notifications',
+    label: 'Notifications',
+    icon: Bell,
+    exact: false,
+    roles: ['admin', 'super_admin', 'content_developer'],
+  },
+  {
     href: '/admin/settings',
     label: 'Settings',
     icon: Settings,
@@ -94,6 +103,7 @@ export function Sidebar({ role, email, onClose }: Props) {
   async function handleLogout() {
     setIsLoggingOut(true)
     const supabase = createClient()
+    await forgetPushOnSignOut()
     await supabase.auth.signOut()
     router.push('/auth/login')
   }

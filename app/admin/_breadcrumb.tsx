@@ -17,7 +17,7 @@ export function AdminBreadcrumb() {
   const segments = pathname.replace('/admin', '').split('/').filter(Boolean)
 
   return (
-    <div className="flex items-center gap-2 text-sm flex-wrap">
+    <div className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-sm">
       <Link
         href="/admin"
         className="font-semibold transition-colors"
@@ -40,13 +40,13 @@ export function AdminBreadcrumb() {
           <React.Fragment key={href}>
             <ChevronRight />
             {isLast ? (
-              <span style={{ color: '#003359' }} className="font-medium max-w-[160px] truncate">
+              <span style={{ color: '#003359' }} className="font-medium min-w-0 max-w-[160px] truncate">
                 {label}
               </span>
             ) : (
               <Link
                 href={href}
-                className="transition-colors max-w-[120px] truncate"
+                className="transition-colors min-w-0 max-w-[120px] truncate"
                 style={{ color: 'rgba(0,51,89,0.4)' }}
                 onMouseEnter={e => ((e.currentTarget as HTMLElement).style.color = '#003359')}
                 onMouseLeave={e => ((e.currentTarget as HTMLElement).style.color = 'rgba(0,51,89,0.4)')}

@@ -82,13 +82,13 @@ export default async function ReviewerPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {([
           { key: 'pending',   label: 'Pending review', count: counts.pending   },
           { key: 'certified', label: 'Certified',       count: counts.certified },
           { key: 'rejected',  label: 'Rejected',        count: counts.rejected  },
         ] as const).map(({ key, label, count }) => (
-          <div key={key} className="bg-white rounded-lg border border-slate-200 px-5 py-4">
+          <div key={key} className="bg-white rounded-lg border border-slate-200 px-3 py-4 sm:px-5">
             <div className="text-2xl font-bold text-slate-900">{count}</div>
             <div className="text-xs text-slate-500 mt-0.5">{label}</div>
           </div>
@@ -110,10 +110,10 @@ export default async function ReviewerPage() {
                 <Link
                   key={sim.id}
                   href={`/reviewer/simulations/${sim.slug}`}
-                  className="flex items-center gap-4 px-6 py-4 hover:bg-slate-50 transition-colors"
+                  className="flex items-center gap-4 px-4 py-4 sm:px-6 hover:bg-slate-50 transition-colors"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-slate-900 truncate">
+                    <div className="text-sm font-medium text-slate-900">
                       {sim.title ?? sim.slug}
                     </div>
                     {sim.discipline && (

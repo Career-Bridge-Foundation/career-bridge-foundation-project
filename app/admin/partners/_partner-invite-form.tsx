@@ -59,7 +59,7 @@ export function PartnerInviteForm({ onCreated }: { onCreated?: (partnerId: strin
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4">
+      <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">Organisation name</label>
           <input
@@ -82,7 +82,7 @@ export function PartnerInviteForm({ onCreated }: { onCreated?: (partnerId: strin
             className="w-full text-sm border border-slate-200 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal/40"
           />
         </div>
-        <div className="col-span-2">
+        <div className="sm:col-span-2">
           <button
             type="submit"
             disabled={loading || !orgName.trim() || !adminEmail.trim()}

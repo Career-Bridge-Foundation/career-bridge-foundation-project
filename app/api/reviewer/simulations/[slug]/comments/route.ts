@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireReviewer } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
+import { notifyContentComment } from '@/lib/notifications/system'
 
 type RouteContext = { params: Promise<{ slug: string }> }
 
@@ -119,6 +120,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       .single()
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    // Spec 23 7.2: in-app, collapsed per simulation.
+    await notifyContentComment({ slug, reviewerId: ctx.userId, reviewerLabel: reviewer_label ?? null, commentId: newComment.id as string })
 
     return NextResponse.json({ comment: newComment }, { status: 201 })
   } catch {

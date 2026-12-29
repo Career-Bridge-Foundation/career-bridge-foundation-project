@@ -5,6 +5,10 @@ import { Menu } from 'lucide-react'
 import { Sidebar } from './_sidebar'
 import { AdminBreadcrumb } from './_breadcrumb'
 import { AdminPageTransition } from './_page-transition'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { EmailBouncingBanner } from '@/components/notifications/EmailBouncingBanner'
+import { AnnouncementBanner } from '@/components/notifications/AnnouncementBanner'
+import { PushPrompt } from '@/components/notifications/PushPrompt'
 
 type Props = {
   role: string
@@ -62,6 +66,7 @@ export function AdminShell({ role, email, children }: Props) {
           <AdminBreadcrumb />
 
           <div className="ml-auto flex items-center gap-2.5">
+            <NotificationBell inboxHref="/admin/notifications" />
             {/* Cmd+K hint */}
             <div
               className="hidden sm:flex items-center gap-1 text-xs rounded-md px-2.5 py-1.5 font-mono"
@@ -89,6 +94,10 @@ export function AdminShell({ role, email, children }: Props) {
             </div>
           </div>
         </header>
+
+        <EmailBouncingBanner />
+        <AnnouncementBanner />
+        <PushPrompt allowPrompt />
 
         {/* Page content */}
         <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 overflow-auto">

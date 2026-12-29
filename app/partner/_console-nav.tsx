@@ -11,6 +11,7 @@ const NAV: { label: string; href?: string; live: boolean }[] = [
   { label: 'Team', href: '/partner/team', live: true },
   { label: 'Branding', href: '/partner/branding', live: true },
   { label: 'Programme Terms', href: '/partner/terms', live: true },
+  { label: 'Notifications', href: '/partner/notifications', live: true },
   { label: 'Account Settings', href: '/account/settings', live: true },
   { label: 'Help & Support', href: '/account/support', live: true },
 ]

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { sanitizeNextPath } from '@/lib/auth/sanitizeNextPath'
 import { roleLandingPath } from '@/lib/auth/roleLanding'
+import { notifyPasswordChanged } from '@/lib/notifications/security'
 import {
   MIN_PASSWORD_LENGTH,
   RECOVERY_COOKIE,
@@ -56,6 +57,10 @@ export async function POST(request: NextRequest) {
     // project-level password strength rule — safe and useful to show as-is.
     return NextResponse.json({ error: error.message }, { status: 400 })
   }
+
+  // Spec 23 7.6. Shares a 5-minute dedupe key with the Supabase security
+  // notice hook, so one reset never sends two notices.
+  await notifyPasswordChanged(user.id)
 
   let next = sanitizeNextPath(typeof body.next === 'string' ? body.next : null)
   if (next.startsWith(UPDATE_PASSWORD_PATH)) next = '/' // never loop back here

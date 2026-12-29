@@ -83,8 +83,8 @@ export function MentorsPanel({
         return (
           <div key={m.userId} className="rounded-lg border border-slate-200 bg-white p-5">
             <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-base font-semibold text-slate-900">{m.email ?? m.userId}</p>
+              <div className="min-w-0">
+                <p className="break-words text-base font-semibold text-slate-900">{m.email ?? m.userId}</p>
                 {m.grantedAt && (
                   <p className="text-xs text-slate-500">
                     Mentor since{' '}
@@ -136,7 +136,7 @@ export function MentorsPanel({
                       key={c.userId}
                       className="flex items-center justify-between gap-2 text-sm text-slate-700"
                     >
-                      <span>{c.fullName ?? c.email ?? c.userId}</span>
+                      <span className="min-w-0 break-words">{c.fullName ?? c.email ?? c.userId}</span>
                       <button
                         onClick={() => unassignCandidate(m, c.userId)}
                         disabled={busyKey === `${m.userId}:${c.userId}`}
@@ -150,7 +150,7 @@ export function MentorsPanel({
               )}
               {assignable.length > 0 && (
                 <select
-                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700"
+                  className="max-w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700"
                   value=""
                   disabled={busyKey === `${m.userId}:assign`}
                   onChange={(e) => assignCandidate(m, e.target.value)}

@@ -24,8 +24,9 @@ const SECTION_OPTIONS: { key: Exclude<keyof PortfolioDisplaySettings, 'layout'>;
   { key: 'showStats',          label: 'Summary stats',   hint: 'Simulation, credential and discipline counts' },
 ];
 
-const NAVY = '#003359';
-const TEAL = '#4DC5D2';
+// Shared brand variables, so partner colours apply on their subdomain.
+const NAVY = 'var(--color-navy)';
+const TEAL = 'var(--color-teal)';
 
 const HEADLINE_MAX = 120;
 const BIO_MAX      = 500;

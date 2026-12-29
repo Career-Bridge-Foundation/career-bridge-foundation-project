@@ -3,8 +3,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { CheckCircle, AlertCircle } from 'lucide-react'
-import { Header } from '@/components/layout/Header'
-import { Footer } from '@/components/layout/Footer'
+import { AuthHeader, AuthFooter } from '@/components/auth/AuthChrome'
 import { useBranding } from '@/components/branding/BrandingProvider'
 import { createClient } from '@/lib/supabase/client'
 
@@ -144,7 +143,7 @@ function AcceptInviteInner() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Header variant="solid" />
+      <AuthHeader />
       <main className="flex-1 flex items-center justify-center px-6 py-16 pt-28">
         <div className="w-full max-w-[460px]">
           <div className="bg-white rounded-2xl border border-border-light shadow-lg p-8 md:p-10 text-center">
@@ -311,7 +310,7 @@ function AcceptInviteInner() {
           </div>
         </div>
       </main>
-      <Footer />
+      <AuthFooter />
     </div>
   )
 }

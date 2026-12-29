@@ -3,6 +3,51 @@ import Stripe from 'stripe'
 import { supabaseServer } from '@/lib/supabase/server'
 import { getPricingRegion, type PricingRegion } from '@/lib/entitlement/pricingRegion'
 import { PACKS, type Pack } from '@/lib/payments/packs'
+import { notify } from '@/lib/notifications'
+import { userIdsForPortfolios } from '@/lib/notifications/context'
+import { notifyPaymentReceived } from '@/lib/notifications/partnerOps'
+import { reportStripeWebhookFailure } from '@/lib/notifications/opsAlerts'
+
+// Spec 23: payments.purchase_completed / purchase_failed. Keyed on the
+// Stripe Checkout session, so a redelivered webhook is one notification.
+// Never throws (notify() doesn't), so it can't turn a 200 into a retry.
+async function notifyPurchase(
+  eventKey: 'payments.purchase_completed' | 'payments.purchase_failed',
+  session: Stripe.Checkout.Session,
+  partnerId: string,
+) {
+  const candidateId = session.client_reference_id
+  const pack = session.metadata?.pack as Pack | undefined
+  if (!candidateId || !pack || !PACKS[pack]) return
+  const userId = (await userIdsForPortfolios([candidateId])).get(candidateId)
+  if (!userId) return
+  let amount: string | null = null
+  if (session.amount_total != null && session.currency) {
+    try {
+      amount = new Intl.NumberFormat('en-GB', { style: 'currency', currency: session.currency.toUpperCase() }).format(session.amount_total / 100)
+    } catch {
+      amount = null
+    }
+  }
+  await notify({
+    eventKey,
+    recipients: [{ userId }],
+    partnerId,
+    subject: { type: 'stripe_checkout_session', id: session.id },
+    payload: { packLabel: PACKS[pack].label, credits: PACKS[pack].credits, amount },
+    dedupeKey: `${eventKey}:${session.id}`,
+  })
+  // Spec 23 7.3: the partner's own Stripe took the payment. Daily summary.
+  if (eventKey === 'payments.purchase_completed') {
+    await notifyPaymentReceived({
+      partnerId,
+      candidateUserId: userId,
+      packLabel: PACKS[pack].label,
+      amount,
+      checkoutSessionId: session.id,
+    })
+  }
+}
 
 export const runtime = 'nodejs'
 
@@ -41,6 +86,7 @@ export async function POST(
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     console.error('[webhooks/stripe] signature verification failed:', message)
+    await reportStripeWebhookFailure({ partnerId, kind: 'signature', detail: message })
     return NextResponse.json({ error: 'Webhook signature verification failed' }, { status: 400 })
   }
 
@@ -51,6 +97,7 @@ export async function POST(
   if (event.type === 'checkout.session.async_payment_failed') {
     const failed = event.data.object as Stripe.Checkout.Session
     console.warn(`[webhooks/stripe] async payment failed — session ${failed.id}, candidate ${failed.client_reference_id ?? 'unknown'}`)
+    if (failed.metadata?.partner_id === partnerId) await notifyPurchase('payments.purchase_failed', failed, partnerId)
     return NextResponse.json({ received: true })
   }
   if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') {
@@ -202,11 +249,13 @@ export async function POST(
           .single()
         if (!existing) {
           console.error(`[webhooks/stripe] unique violation but row not found for event ${event.id}`)
+          await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database read failed' })
           return NextResponse.json({ error: 'Database read failed' }, { status: 500 })
         }
         transactionId = existing.id
       } else {
         console.error(`[webhooks/stripe] pack_transactions insert failed for session ${session.id}`, insertError)
+        await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database write failed' })
         return NextResponse.json({ error: 'Database write failed' }, { status: 500 })
       }
     } else {
@@ -220,6 +269,7 @@ export async function POST(
       .maybeSingle()
 
     if (existingLedgerRow) {
+      await notifyPurchase('payments.purchase_completed', session, partnerId)
       return NextResponse.json({ received: true, note: 'already processed' })
     }
 
@@ -237,6 +287,7 @@ export async function POST(
         `[webhooks/stripe] credit_ledger insert failed after pack_transactions ${transactionId} — candidate ${candidateId} needs manual credit`,
         ledgerError
       )
+      await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database write failed' })
       return NextResponse.json({ error: 'Database write failed' }, { status: 500 })
     }
 
@@ -272,8 +323,10 @@ export async function POST(
     }))
   } catch (err) {
     console.error(`[webhooks/stripe] unexpected error for session ${session.id}`, err)
+    await reportStripeWebhookFailure({ partnerId, kind: 'processing', detail: 'Database write failed' })
     return NextResponse.json({ error: 'Database write failed' }, { status: 500 })
   }
 
+  await notifyPurchase('payments.purchase_completed', session, partnerId)
   return NextResponse.json({ received: true })
 }

@@ -7,10 +7,13 @@ import { useScrolled } from "@/hooks/useScrolled";
 import { cn } from "@/lib/cn";
 import { createClient } from "@/lib/supabase/client";
 import { useBranding } from "@/components/branding/BrandingProvider";
-import { isPartnerSubdomainLabel } from "@/lib/partners/branding";
+import { isPartnerSubdomainLabel, partnerOrigin } from "@/lib/partners/branding";
 import type { User } from "@supabase/supabase-js";
-
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "evidentize.io";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { EmailBouncingBanner } from "@/components/notifications/EmailBouncingBanner";
+import { AnnouncementBanner } from "@/components/notifications/AnnouncementBanner";
+import { PushPrompt } from "@/components/notifications/PushPrompt";
+import { forgetPushOnSignOut } from "@/lib/notifications/pushClient";
 
 interface HeaderProps {
   /** "transparent" fades in as white when scrolled (default).
@@ -37,6 +40,15 @@ const NAV_LINKS: {
   },
 ];
 
+// On a partner subdomain the site is the talent's own area, not a marketing
+// site: no "How It Works" / "About", and every link needs a session (signed-out
+// visitors only ever see the branded sign-in page there; middleware.ts).
+const PARTNER_NAV_LINKS: typeof NAV_LINKS = [
+  { label: "Dashboard", href: "/dashboard", homeHref: "/dashboard", requiresAuth: true },
+  { label: "Disciplines", href: "/simulations", homeHref: "/simulations", requiresAuth: true },
+  { label: "Portfolio", href: "/portfolio", homeHref: "/portfolio", requiresAuth: true },
+];
+
 function getInitials(name: string) {
   return name
     .split(" ")
@@ -53,6 +65,8 @@ export function Header({
   const scrolled = useScrolled();
   const isSolid = variant === "solid" || scrolled;
   const branding = useBranding();
+  // Branding is only ever present on a resolved partner subdomain.
+  const partnerMode = !!branding;
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -66,6 +80,8 @@ export function Header({
   // nav link below is the plain relative href it always was, since the
   // browser is already on the correct host by virtue of normal navigation.
   const [homeSubdomain, setHomeSubdomain] = useState<string | null>(null);
+  // A partner's talent keeps their own nav on the canonical host too.
+  const navLinks = partnerMode || homeSubdomain ? PARTNER_NAV_LINKS : NAV_LINKS;
 
   useEffect(() => {
     const supabase = createClient();
@@ -118,7 +134,7 @@ export function Header({
   // on the canonical host after the forced portfolio redirect.
   function resolveHref(href: string): string {
     if (!homeSubdomain || href.startsWith("http") || href.startsWith("/portfolio")) return href;
-    return `https://${homeSubdomain}.${ROOT_DOMAIN}${href}`;
+    return `${partnerOrigin(homeSubdomain, window.location.host)}${href}`;
   }
 
   useEffect(() => {
@@ -142,6 +158,7 @@ export function Header({
 
   async function handleLogout() {
     const supabase = createClient();
+    await forgetPushOnSignOut();
     await supabase.auth.signOut();
     window.location.href = resolveHref("/");
   }
@@ -183,7 +200,7 @@ export function Header({
 
         {/* Centre nav links */}
         <nav className="hidden md:flex items-center gap-4 lg:gap-6 absolute left-1/2 -translate-x-1/2">
-          {NAV_LINKS.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
+          {navLinks.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
             const to = homeMode ? homeHref : href;
             const isExternal = to.startsWith("http");
             return isExternal ? (
@@ -217,6 +234,7 @@ export function Header({
         {!ready ? null : user ? (
           /* Logged-in state — avatar dropdown */
           <div className="hidden md:flex items-center gap-2 lg:gap-4">
+            <NotificationBell inboxHref="/notifications" tone={isSolid ? "light" : "dark"} />
             <div className="relative" ref={dropdownRef}>
               <button
                 onClick={() => setDropdownOpen((v) => !v)}
@@ -332,7 +350,7 @@ export function Header({
             >
               Login
             </a>
-            <a
+            {!partnerMode && <a
               href="/auth/signup"
               className={cn(
                 "text-[10px] lg:text-xs font-medium uppercase tracking-brand-sm px-2.5 lg:px-5 py-1.5 lg:py-2.5 whitespace-nowrap",
@@ -340,8 +358,16 @@ export function Header({
               )}
             >
               Sign Up
-            </a>
+            </a>}
           </div>
+        )}
+
+        {ready && user && (
+          <NotificationBell
+            inboxHref="/notifications"
+            tone={isSolid ? "light" : "dark"}
+            className="md:hidden ml-auto mr-1"
+          />
         )}
 
         <button
@@ -392,7 +418,7 @@ export function Header({
           )}
         >
           <nav className="px-4 py-4 flex flex-col gap-1">
-            {NAV_LINKS.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
+            {navLinks.filter((link) => !link.requiresAuth || !!user).map(({ label, href, homeHref }) => {
               const to = homeMode ? homeHref : href;
               const isExternal = to.startsWith("http");
               return isExternal ? (
@@ -463,17 +489,21 @@ export function Header({
               >
                 Login
               </Link>
-              <Link
+              {!partnerMode && <Link
                 href="/auth/signup"
                 onClick={closeMobileMenu}
                 className="text-center text-xs font-medium uppercase tracking-brand-sm px-4 py-2 bg-navy text-white"
               >
                 Sign Up
-              </Link>
+              </Link>}
             </div>
           )}
         </div>
       </div>
+      {ready && user && <EmailBouncingBanner supportHref={resolveHref(supportHref)} />}
+      {ready && user && <AnnouncementBanner />}
+      {/* Candidates: heartbeat only, no prompt (Spec 23 13.4). */}
+      {ready && user && <PushPrompt allowPrompt={false} />}
     </header>
   );
 }

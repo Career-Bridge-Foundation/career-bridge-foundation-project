@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { subdomainFromHost, resolvePartnerBranding } from '@/lib/partners/branding'
+import { encodeSocialLinksHeader } from '@/lib/partners/socialLinks'
 
 const PARTNER_HEADERS = [
   'x-partner-id',
@@ -10,9 +11,43 @@ const PARTNER_HEADERS = [
   'x-partner-logo-dark',
   'x-partner-primary',
   'x-partner-secondary',
+  'x-partner-socials',
+  'x-partner-subdomain',
 ] as const
 
+// ── Partner subdomain app (acme.evidentize.io) ─────────────────────────────
+// A partner subdomain is not a marketing site: it is a sign-in page plus the
+// signed-in user's own area. These paths work without a session there; every
+// other page sends a signed-out visitor to the branded sign-in page.
+const PARTNER_HOST_PUBLIC_PREFIXES = [
+  '/auth', '/accept-invite', '/redeem', '/legal', '/unsubscribe', '/not-invited',
+]
+// Marketing pages live on the marketing site, never on a partner subdomain.
+const PARTNER_HOST_BLOCKED_PREFIXES = ['/how-it-works', '/purchase']
+// Where each role lands on a partner subdomain.
+const PARTNER_HOST_HOME: Record<string, string> = {
+  partner: '/partner',
+  mentor: '/mentor',
+  candidate: '/dashboard',
+  reviewer: '/reviewer',
+  admin: '/admin',
+  super_admin: '/admin',
+  content_developer: '/admin/simulations',
+}
+// Evidentize staff may use any partner subdomain (support, QA); they are
+// never partner members, so they skip the membership check.
+const STAFF_ON_PARTNER_HOST = new Set(['admin', 'super_admin', 'content_developer', 'reviewer'])
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}
+
 export async function middleware(request: NextRequest) {
+  // Spec 23 Slice 5: the push service worker is a static script. Browsers
+  // refuse a service worker that redirects, and the dashboard isolation
+  // below would redirect staff roles, so it skips everything here.
+  if (request.nextUrl.pathname === '/sw.js') return NextResponse.next()
+
   // ── Spec 05.4 Phase 1: host→partner branding (presentation-only) ──────────
   // Strip any client-supplied x-partner-* first (anti-spoof), then set fresh
   // values only when we positively resolve a partner from the subdomain.
@@ -48,8 +83,19 @@ export async function middleware(request: NextRequest) {
     // canonical host protected nothing and only stranded candidates with no
     // portfolio yet on app.evidentize.io with no way back to their own
     // subdomain.
-    if (subdomain && _p.startsWith('/portfolio/')) {
-      const canonicalBase = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://app.evidentize.io'
+    //
+    // /portfolio/edit is the talent's own editor, not a public portfolio. It
+    // stays on the subdomain, where they're signed in (sessions are per host).
+    if (subdomain && _p.startsWith('/portfolio/') && _p !== '/portfolio/edit') {
+      // Local dev (acme.localhost:3000) goes to app.localhost, the local
+      // stand-in for the live app host, and with a temporary redirect so
+      // browsers don't cache it. Not plain localhost: Next sees that as its
+      // own origin, makes the redirect relative, and it loops.
+      const [localName, localPort] = (request.headers.get('host') ?? '').split(':')
+      const isLocal = localName.toLowerCase().endsWith('.localhost')
+      const canonicalBase = isLocal
+        ? `http://app.localhost${localPort ? `:${localPort}` : ''}`
+        : process.env.NEXT_PUBLIC_BASE_URL ?? 'https://app.evidentize.io'
       const canonicalUrl = new URL(_p + request.nextUrl.search, canonicalBase)
       // Carry the subdomain the visitor came from, so the portfolio page's
       // "Back to Home" (and Header nav) can send them back to it instead of
@@ -57,7 +103,7 @@ export async function middleware(request: NextRequest) {
       if (!canonicalUrl.searchParams.has('from')) {
         canonicalUrl.searchParams.set('from', subdomain)
       }
-      return NextResponse.redirect(canonicalUrl, 308)
+      return NextResponse.redirect(canonicalUrl, isLocal ? 307 : 308)
     }
 
     if (subdomain) {
@@ -70,6 +116,9 @@ export async function middleware(request: NextRequest) {
         if (partner.logo_url_on_dark)  request.headers.set('x-partner-logo-dark', partner.logo_url_on_dark)
         if (partner.primary_color)     request.headers.set('x-partner-primary', partner.primary_color)
         if (partner.secondary_color)   request.headers.set('x-partner-secondary', partner.secondary_color)
+        const socials = encodeSocialLinksHeader(partner.social_links ?? {})
+        if (socials)                   request.headers.set('x-partner-socials', socials)
+        request.headers.set('x-partner-subdomain', subdomain)
       }
     }
     // apex / unknown subdomain / lookup failure → no headers set → neutral.
@@ -156,6 +205,61 @@ export async function middleware(request: NextRequest) {
     return resolvedRole as string
   }
 
+  // ── Partner subdomain: auth-first app, membership enforced ───────────────
+  // x-partner-id is only ever set by this middleware (client values are
+  // stripped above), and only for page requests on a resolved, approved
+  // partner subdomain. API routes skip branding, so this block never touches
+  // them: their own role checks and RLS still apply.
+  // The main domain never reaches this block and behaves exactly as before.
+  const partnerHostId = request.headers.get('x-partner-id')
+  if (partnerHostId) {
+    const redirectTo = (path: string, search = '') => {
+      const url = request.nextUrl.clone()
+      url.pathname = path
+      url.search = search
+      return NextResponse.redirect(url)
+    }
+
+    if (matchesPrefix(pathname, PARTNER_HOST_BLOCKED_PREFIXES)) return redirectTo('/')
+
+    // Talents are provisioned by the partner, so there is no open sign-up
+    // here: only the redeem / invite flows may send someone to it.
+    if (pathname === '/auth/signup') {
+      const next = request.nextUrl.searchParams.get('next') ?? ''
+      if (!next.startsWith('/redeem') && !next.startsWith('/accept-invite')) {
+        return redirectTo('/auth/login')
+      }
+    }
+
+    const isPublicHere = matchesPrefix(pathname, PARTNER_HOST_PUBLIC_PREFIXES)
+
+    if (!user) {
+      // Logged out, expired session, or a protected link: back to the
+      // branded sign-in page on this same subdomain.
+      if (pathname === '/') return redirectTo('/auth/login')
+      if (!isPublicHere) {
+        return redirectTo('/auth/login', `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`)
+      }
+    } else {
+      const role = await getRole()
+
+      // Someone this partner never invited is sent to /not-invited, which
+      // signs them out and lists the partner subdomains they can use. Redeem
+      // and invite pages stay open: they are how a membership is created.
+      if (!isPublicHere && !STAFF_ON_PARTNER_HOST.has(role)) {
+        const { data: access, error: accessError } = await supabase.rpc('my_partner_access')
+        if (accessError) console.error('[middleware] my_partner_access failed', accessError.message)
+        const isMember =
+          !accessError &&
+          Array.isArray(access) &&
+          access.some((row: { partner_id?: string }) => row.partner_id === partnerHostId)
+        if (!isMember) return redirectTo('/not-invited')
+      }
+
+      if (pathname === '/') return redirectTo(PARTNER_HOST_HOME[role] ?? '/dashboard')
+    }
+  }
+
   // ── Home page guard ──────────────────────────────────────────────────────
   // Authenticated dashboard users landing on / are redirected to their own
   // dashboard. Candidates and unauthenticated visitors are allowed through.
@@ -199,14 +303,35 @@ export async function middleware(request: NextRequest) {
   // Public legal pages (e.g. /legal/terms) must be readable by every role and
   // by a candidate who has not yet accepted — they are the text being accepted.
   const isLegalPath = pathname.startsWith('/legal')
-  const isSharedPath = isAuthPath || isAccountPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath
+  // Spec 23 notifications: every role's bell and inbox call /api/notifications
+  // (each console's inbox page lives inside that console), and an unsubscribe
+  // link must work for whoever clicks it. Both are only ever the caller's own
+  // data (RLS / signed token), so they are exempt from dashboard isolation and
+  // from the terms gate (the inbox carries the "accept new terms" notice).
+  const isNotificationsApiPath = pathname.startsWith('/api/notifications')
+  // Banners (Spec 23 section 11) load in every console, so every role needs
+  // this API. Only the list is exempt from the terms gate below: for a
+  // candidate with terms outstanding it returns the "accept the terms" banner
+  // and nothing else (app/api/announcements/active/route.ts).
+  const isAnnouncementsApiPath = pathname.startsWith('/api/announcements/')
+  const isActiveBannersPath = pathname === '/api/announcements/active'
+  const isUnsubscribePath = pathname.startsWith('/unsubscribe') || pathname.startsWith('/api/unsubscribe')
+  // The "not invited by this partner" page signs the user out; it must render
+  // for every role and before terms acceptance, or it would redirect-loop
+  // with the partner-subdomain membership check above.
+  const isNotInvitedPath = pathname === '/not-invited'
+  const isSharedPath =
+    isAuthPath || isAccountPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath ||
+    isNotificationsApiPath || isAnnouncementsApiPath || isUnsubscribePath || isNotInvitedPath
   // Deliberately narrower than isSharedPath: /account is NOT exempt from the
   // candidate acceptance gate below. Spec 19 requires "no catalogue, practice
   // OR PROFILE data from any route" until both documents are accepted — the
   // broader isSharedPath (built for the dashboard-isolation guard above,
   // where /account legitimately needs to stay reachable for every role) would
   // have let a gated candidate keep reading/editing /account/profile.
-  const isAcceptanceGateExempt = isAuthPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath
+  const isAcceptanceGateExempt =
+    isAuthPath || isAcceptInvitePath || isAcceptTermsPath || isLegalPath ||
+    isNotificationsApiPath || isActiveBannersPath || isUnsubscribePath || isNotInvitedPath
 
   const DASHBOARD_ONLY_PATHS: Record<string, string> = {
     reviewer: '/reviewer',
@@ -218,7 +343,11 @@ export async function middleware(request: NextRequest) {
   if (user && !isSharedPath) {
     const role = await getRole()
     const ownDashboard = DASHBOARD_ONLY_PATHS[role]
-    if (ownDashboard && !pathname.startsWith(ownDashboard) && !pathname.startsWith(`/api${ownDashboard}`)) {
+    // A content developer's inbox lives at /admin/notifications (outside
+    // /admin/simulations). Only the inbox page itself: the delivery log and
+    // suppressions under it are admin-only (requireAdmin on page and API).
+    const isOwnStaffInbox = role === 'content_developer' && pathname === '/admin/notifications'
+    if (ownDashboard && !isOwnStaffInbox && !pathname.startsWith(ownDashboard) && !pathname.startsWith(`/api${ownDashboard}`)) {
       const url = request.nextUrl.clone()
       url.pathname = ownDashboard
       url.search = ''

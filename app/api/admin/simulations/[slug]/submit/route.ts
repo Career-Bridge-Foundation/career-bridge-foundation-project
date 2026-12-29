@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireStaff } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { logActivity } from '@/lib/supabase/log-activity'
+import { notifyContentEvent } from '@/lib/notifications/system'
 
 export async function POST(
   _req: NextRequest,
@@ -35,6 +36,8 @@ export async function POST(
       action: 'status_changed',
       diff: { status: { from: 'draft', to: 'pending_review' } },
     })
+
+    await notifyContentEvent('submitted_for_review', { slug, actorUserId: ctx.userId })
 
     return NextResponse.json({ success: true })
   } catch {

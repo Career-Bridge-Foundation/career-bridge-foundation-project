@@ -51,7 +51,7 @@ export function SettingsTab({ slug }: SettingsTabProps) {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-8 space-y-6">
+    <div className="max-w-6xl mx-auto px-3 sm:px-8 space-y-6">
       {/* Simulation Role */}
       <Card>
         <div className="p-6 space-y-4">

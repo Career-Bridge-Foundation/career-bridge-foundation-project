@@ -84,7 +84,7 @@ export function PromptsTab() {
 
   if (!content?.id) {
     return (
-      <div className="max-w-6xl mx-auto px-8 pb-24">
+      <div className="max-w-6xl mx-auto px-3 sm:px-8 pb-24">
         <div className="flex items-center gap-3 text-slate-600">
           <AlertCircle size={20} />
           <p>Unable to load prompts. Simulation data not found.</p>
@@ -95,7 +95,7 @@ export function PromptsTab() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto px-8 pb-24">
+      <div className="max-w-6xl mx-auto px-3 sm:px-8 pb-24">
         <div className="space-y-3">
           {[1, 2, 3].map(i => (
             <div key={i} className="h-16 bg-slate-100 rounded-lg animate-pulse" />
@@ -107,7 +107,7 @@ export function PromptsTab() {
 
   if (error) {
     return (
-      <div className="max-w-6xl mx-auto px-8 pb-24">
+      <div className="max-w-6xl mx-auto px-3 sm:px-8 pb-24">
         <div className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
           <AlertCircle size={20} />
           <p>{error}</p>
@@ -118,7 +118,7 @@ export function PromptsTab() {
 
   if (prompts.length === 0) {
     return (
-      <div className="max-w-6xl mx-auto px-8 pb-24">
+      <div className="max-w-6xl mx-auto px-3 sm:px-8 pb-24">
         <div className="flex flex-col items-center justify-center py-24 space-y-4">
           <div className="text-center">
             <p className="text-slate-600 mb-2">No prompts yet</p>
@@ -143,7 +143,7 @@ export function PromptsTab() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-8 pb-24 space-y-6">    
+    <div className="max-w-6xl mx-auto px-3 sm:px-8 pb-24 space-y-6">    
       {/* Prompts list */}
       <div className="space-y-3">
         <AnimatePresence mode="popLayout">

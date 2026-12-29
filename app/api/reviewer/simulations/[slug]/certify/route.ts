@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireReviewer } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
+import { notifyContentEvent } from '@/lib/notifications/system'
 
 // Normalize discipline to a slug for comparison ("Product Management" ↔ "product-management")
 function normDisc(s: string | null | undefined): string {
@@ -81,6 +82,16 @@ export async function POST(
       .eq('id', sim.id)
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    // Spec 23 7.2. Resetting to pending tells nobody.
+    if (status === 'certified' || status === 'rejected') {
+      await notifyContentEvent(status === 'certified' ? 'certified' : 'cert_rejected', {
+        slug,
+        actorUserId: ctx.userId,
+        note: notes?.trim() || null,
+        ref: updates.certified_at as string,
+      })
+    }
 
     return NextResponse.json({ success: true })
   } catch {

@@ -69,7 +69,7 @@ export function CandidatesPanel({
   const resetFilters = () => { setSearch(''); setDiscipline('all'); setStatus('all'); setVerdict('all'); setPage(1) }
   const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
 
-  const selectCls = 'rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700'
+  const selectCls = 'min-w-0 flex-1 rounded-md border border-slate-300 bg-white sm:flex-none px-2.5 py-1.5 text-sm text-slate-700'
 
   return (
     <div className="space-y-4">
@@ -79,9 +79,9 @@ export function CandidatesPanel({
           value={search}
           onChange={(e) => changeFilter(() => setSearch(e.target.value))}
           placeholder="Search name or email…"
-          className="min-w-[200px] flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          className="w-full rounded-md sm:w-auto sm:min-w-[200px] sm:flex-1 border border-slate-300 px-3 py-1.5 text-sm"
         />
-        <select className={selectCls} value={discipline} onChange={(e) => changeFilter(() => setDiscipline(e.target.value))}>
+        <select className={`${selectCls} max-sm:basis-full`} value={discipline} onChange={(e) => changeFilter(() => setDiscipline(e.target.value))}>
           <option value="all">All disciplines</option>
           {disciplineOptions.map((slug) => <option key={slug} value={slug}>{DISCIPLINE_NAME.get(slug) ?? slug}</option>)}
         </select>

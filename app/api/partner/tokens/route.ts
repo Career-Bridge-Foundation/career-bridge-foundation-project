@@ -1,9 +1,10 @@
-import { NextResponse, after } from 'next/server'
+import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requirePartner } from '@/lib/auth/permissions'
 import { availableDisciplineNames } from '@/lib/disciplines-data'
 import { mintRedemptionToken, MintError } from '@/lib/partners/mint'
-import { sendInvitationEmail } from '@/lib/email/invitations'
+import { notify } from '@/lib/notifications'
+import { dedupeHash } from '@/lib/notifications/seal'
 import { COUNTRIES } from '@/lib/countries'
 
 export const runtime = 'nodejs'
@@ -83,18 +84,21 @@ export async function POST(request: Request) {
       throw err
     }
 
-    // Fire-and-forget: invite email is a delivery convenience, not the source of truth.
-    // The minted token is valid regardless; never fail the mint on email error.
-    after(() => {
-      return sendInvitationEmail({
-        to: body.candidate_email,
+    // Invite email via notify() (Spec 23): a delivery convenience, not the
+    // source of truth. Recorded first, sent after the response, retried by the
+    // sweep; the minted token is valid regardless and the mint never fails on it.
+    const sent = await notify({
+      eventKey: 'account.invited',
+      recipients: [{ email: body.candidate_email }],
+      partnerId,
+      actorUserId: ctx.userId,
+      payload: {
         inviteUrl: result.redemption_url,
-        partnerId,
         expiresInDays: body.expires_in_days ?? 7,
-      }).catch((err) => {
-        console.error('[partner/tokens] invitation email failed', { partnerId, to: body.candidate_email, err })
-      })
+      },
+      dedupeKey: `account.invited:${dedupeHash(result.redemption_url)}`,
     })
+    if (sent.error) console.error('[partner/tokens] invitation notification failed', { partnerId, error: sent.error })
 
     return NextResponse.json(
       {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCurrentUserRole, type RoleContext } from '@/lib/auth/permissions'
 import { supabaseServer } from '@/lib/supabase/server'
 import { getPartnerDisciplineRange, isInRange } from '@/lib/partners/disciplineRange'
+import { notifyDisciplinesRemoved } from '@/lib/notifications/lifecycle'
 
 export const runtime = 'nodejs'
 
@@ -225,14 +226,23 @@ export async function PUT(
     }
 
     if (toRemove.length) {
-      const { error: revErr } = await supabaseServer
+      const revokedAt = new Date().toISOString()
+      const { data: revokedRows, error: revErr } = await supabaseServer
         .from('candidate_entitlements')
-        .update({ revoked_at: new Date().toISOString(), revoked_by: scope.ctx.userId, revoked_reason: 'partner_edit' })
+        .update({ revoked_at: revokedAt, revoked_by: scope.ctx.userId, revoked_reason: 'partner_edit' })
         .eq('candidate_id', scope.candidateId)
         .eq('granted_by_partner', scope.partnerId)
         .in('discipline', toRemove)
         .is('revoked_at', null)
+        .select('candidate_id, discipline')
       if (revErr) for (const discipline of toRemove) failed.push({ discipline, error: revErr.message })
+      // Spec 23 AC17: tell the candidate, including if they were mid-simulation.
+      else
+        await notifyDisciplinesRemoved({
+          partnerId: scope.partnerId,
+          rows: (revokedRows ?? []).map((r) => ({ candidate_id: r.candidate_id as string, discipline: r.discipline as string })),
+          changeId: `partner:${scope.partnerId}:${revokedAt}`,
+        })
     }
 
     if (failed.length) {

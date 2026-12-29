@@ -7,6 +7,8 @@ import { ensurePortfolioProfile } from "@/lib/portfolio/ensureProfile";
 import { getActiveRubric } from "@/lib/portfolio/getActiveRubric";
 import { getSimulationBySlug } from "@/lib/practice/getPracticeSimulation";
 import { revokeSupersededCredential } from "@/lib/credentials/revokeSupersededCredential";
+import { notifyEvaluationCompleted, notifyEvaluationFailed, notifySubmitted } from "@/lib/notifications/evaluation";
+import type { EvaluationFailureCause } from "@/lib/notifications/opsAlerts";
 import type { VerdictBand } from "@/types/database";
 
 // Vercel/Next.js function timeout — Claude evaluation calls can take 30–90s
@@ -420,12 +422,21 @@ export async function POST(request: NextRequest) {
     rubric = await getActiveRubric(simulation_slug);
   } catch (err) {
     console.error("[evaluate] rubric fetch failed:", err);
+    if (session_id) await notifyEvaluationFailed({ userId: user.id, slug: simulation_slug, sessionId: session_id, cause: 'rubric' });
     return new Response(
       JSON.stringify({ error: "No rubric configured for this simulation" }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
   // ──────────────────────────────────────────────────────────────────────────
+
+  // ── Spec 23: simulation.submitted (in-app), and evaluation.failed for any
+  // failure from here on. Both never throw. ──
+  const slugForNotify = simulation_slug;
+  const reportEvaluationFailed = async (cause: EvaluationFailureCause) => {
+    if (session_id) await notifyEvaluationFailed({ userId: user.id, slug: slugForNotify, sessionId: session_id, cause });
+  };
+  if (session_id) await notifySubmitted({ userId: user.id, slug: simulation_slug, sessionId: session_id });
 
   // Load attachments from DB so PDFs in simulation_session_attachments are always included
   let responsesForEval = responses;
@@ -490,12 +501,14 @@ export async function POST(request: NextRequest) {
     const block = message.content[0];
     if (!block) {
       console.error("[evaluate] Empty content array. stop_reason:", message.stop_reason);
+      await reportEvaluationFailed('empty_response');
       return new Response(
         JSON.stringify({ error: "Claude returned an empty response", stop_reason: message.stop_reason }),
         { status: 500, headers: { "Content-Type": "application/json" } }
       );
     }
     if (block.type !== "text") {
+      await reportEvaluationFailed('unexpected_response');
       return new Response(
         JSON.stringify({ error: "Unexpected response type from Claude API" }),
         { status: 500, headers: { "Content-Type": "application/json" } }
@@ -505,6 +518,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("[evaluate] Claude API call failed:", err);
     const message = err instanceof Error ? err.message : "Unknown error";
+    await reportEvaluationFailed('claude_api');
     return new Response(
       JSON.stringify({ error: "Claude API call failed", details: message }),
       { status: 500, headers: { "Content-Type": "application/json" } }
@@ -537,6 +551,7 @@ export async function POST(request: NextRequest) {
     }
     evaluation = parsed;
   } catch {
+    await reportEvaluationFailed('parse');
     return new Response(
       JSON.stringify({ error: "Failed to parse evaluation JSON", raw: rawContent }),
       { status: 500, headers: { "Content-Type": "application/json" } }
@@ -545,6 +560,8 @@ export async function POST(request: NextRequest) {
 
   // ── Persist to Supabase (authenticated requests only) ──────────
   const warnings: EvaluationWarning[] = [];
+  let resultStored = false;
+  let credentialRevoked = false;
 
   if (session_id && simulation_slug) {
     try {
@@ -596,6 +613,7 @@ export async function POST(request: NextRequest) {
         { onConflict: "session_id" }
       );
 
+      resultStored = !evaluationWriteError;
       if (evaluationWriteError) {
         console.error("[evaluate] evaluation_results upsert failed:", {
           session_id,
@@ -638,18 +656,30 @@ export async function POST(request: NextRequest) {
           .select("started_at")
           .eq("id", session_id)
           .maybeSingle();
-        await revokeSupersededCredential(supabaseServer, {
+        ({ revoked: credentialRevoked } = await revokeSupersededCredential(supabaseServer, {
           userId: user.id,
           simulationSlug: simulation_slug,
           sessionId: session_id,
           sessionStartedAt: (sessionForRevoke?.started_at as string | null) ?? null,
-        });
+        }));
       }
     } catch (dbErr) {
       console.error("[evaluate] Supabase write failed:", dbErr);
       warnings.push({
         message: "Your evaluation was scored, but one or more database writes failed.",
         details: dbErr instanceof Error ? dbErr.message : String(dbErr),
+      });
+    }
+
+    // ── Spec 23: results ready (email held 10 min, AC15), mentors' review
+    // queue, and a retake that withdrew a credential. Never throws. ──
+    if (resultStored && session_id) {
+      await notifyEvaluationCompleted({
+        userId: user.id,
+        slug: simulation_slug,
+        sessionId: session_id,
+        verdictBand: toVerdictBand(evaluation.verdict as string),
+        credentialRevoked,
       });
     }
 

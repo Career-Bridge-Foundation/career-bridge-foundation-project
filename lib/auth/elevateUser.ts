@@ -1,4 +1,5 @@
 import { supabaseServer } from '@/lib/supabase/server'
+import { notifyRoleChanged } from '@/lib/notifications/security'
 import type { UserRole, AdminPermissions } from '@/lib/auth/permissions'
 
 /**
@@ -19,7 +20,7 @@ import type { UserRole, AdminPermissions } from '@/lib/auth/permissions'
  * Returns the raw supabase `{ data, error }` so callers keep their exact
  * error handling (both currently map error -> 500 { error: err.message }).
  */
-export function elevateUser(params: {
+export async function elevateUser(params: {
   targetUserId: string
   email: string | undefined
   role: UserRole
@@ -28,7 +29,9 @@ export function elevateUser(params: {
   permissions?: AdminPermissions
 }) {
   const { targetUserId, email, role, partnerId, grantedBy, permissions } = params
-  return supabaseServer
+  const { data: before } = await supabaseServer
+    .from('user_roles').select('role').eq('user_id', targetUserId).maybeSingle()
+  const result = await supabaseServer
     .from('user_roles')
     .upsert(
       {
@@ -43,4 +46,9 @@ export function elevateUser(params: {
     )
     .select('role, partner_id')
     .maybeSingle()
+  // Spec 23 7.6: security.role_changed. Fails soft.
+  if (!result.error) {
+    await notifyRoleChanged({ userId: targetUserId, fromRole: before?.role as string | undefined, toRole: role, actorUserId: grantedBy })
+  }
+  return result
 }

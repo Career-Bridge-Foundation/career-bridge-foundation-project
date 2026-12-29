@@ -2,10 +2,20 @@ import { NextRequest } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { runCvScriptGeneration } from "@/lib/cv-scripts/orchestrate";
+import { notify } from "@/lib/notifications";
+import { candidateContext, resultsPath, simulationTitle } from "@/lib/notifications/context";
+import { reportCertifierFailure } from "@/lib/notifications/opsAlerts";
+import { notifySharePrompt } from "@/lib/notifications/growth";
 
 const QUALIFYING_BANDS = new Set(["Distinction", "Merit", "Pass"]);
 const CERTIFIER_API_URL = "https://api.certifier.io/v1/credentials";
 const CERTIFIER_API_VERSION = process.env.CERTIFIER_API_VERSION ?? "2022-10-26";
+
+// Spec 23 decision D1: we send our own partner-branded credential.issued
+// email (lib/notifications), so Certifier's own email is off. Set
+// CERTIFIER_SEND_EMAIL=true to switch Certifier's email back on (e.g. if the
+// claim flow turns out to depend on it, the D1 gate before Slice 2 merges).
+const CERTIFIER_SEND_EMAIL = process.env.CERTIFIER_SEND_EMAIL === "true";
 
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -49,7 +59,7 @@ async function issueCredential(
         "Certifier-Version": apiVersion,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ sendEmail: true }),
+      body: JSON.stringify({ sendEmail: CERTIFIER_SEND_EMAIL }),
     });
     const data = await res.json() as CertifierCredentialResponse;
     console.log("[certifier/issue] Certifier /issue response:", JSON.stringify(data, null, 2));
@@ -204,6 +214,7 @@ export async function POST(request: NextRequest) {
 
   if (!certifierKey || !certifierGroup) {
     console.error("[certifier/issue] Missing CERTIFIER_API_KEY or CERTIFIER_GROUP_ID");
+    await reportCertifierFailure({ stage: "issue", detail: "CERTIFIER_API_KEY or CERTIFIER_GROUP_ID is not set" });
     return Response.json({ error: "Server configuration error" }, { status: 500 });
   }
 
@@ -216,7 +227,7 @@ export async function POST(request: NextRequest) {
       groupId: certifierGroup,
       recipient: { name: recipientName, email: recipientEmail },
       customAttributes: getCustomAttributes(simulationId, evalRow.verdict_band),
-      sendEmail: true,
+      sendEmail: CERTIFIER_SEND_EMAIL,
     };
 
     const callCertifier = async (payload: CertifierCreateCredentialBody): Promise<Response> => {
@@ -276,7 +287,7 @@ export async function POST(request: NextRequest) {
         const fallbackPayload: CertifierCreateCredentialBody = {
           groupId: certifierGroup,
           recipient: { name: recipientName, email: recipientEmail },
-          sendEmail: true,
+          sendEmail: CERTIFIER_SEND_EMAIL,
         };
 
         const fallbackRes = await callCertifier(fallbackPayload);
@@ -344,6 +355,7 @@ export async function POST(request: NextRequest) {
     }
   } catch (err) {
     console.error("[certifier/issue] Failed to call Certifier:", err);
+    await reportCertifierFailure({ stage: "issue", detail: err instanceof Error ? err.message : String(err) });
 
     // Record the failure so we don't silently lose it
     await admin.from("credential_issuances").upsert(
@@ -372,6 +384,28 @@ export async function POST(request: NextRequest) {
     },
     { onConflict: "candidate_user_id,simulation_id" }
   );
+
+  // ── 7b. Notify (Spec 23). Our partner-branded email replaces Certifier's
+  // own (D1). A row that was 'revoked' belonged to an earlier attempt, so
+  // this credential replaces it (AC16). Never throws. ──
+  if (certifierCredentialUrl) {
+    const [ctx, title] = await Promise.all([candidateContext(user.id), simulationTitle(simulationId)]);
+    const replaced = existing?.status === "revoked";
+    await notify({
+      eventKey: replaced ? "credential.replaced" : "credential.issued",
+      recipients: [{ userId: user.id }],
+      partnerId: ctx.partnerId,
+      subject: { type: "simulation_session", id: sessionId },
+      payload: {
+        simulationTitle: title,
+        credentialUrl: certifierCredentialUrl,
+        resultsPath: resultsPath(simulationId, sessionId),
+      },
+      dedupeKey: `credential.issued:${sessionId}`,
+    });
+    // Spec 23 Slice 6: share prompt after the first or third credential, or a Distinction.
+    await notifySharePrompt({ userId: user.id, sessionId, partnerId: ctx.partnerId, verdictBand: evalRow.verdict_band ?? null, replaced });
+  }
 
   // ── 8. Generate CV/LinkedIn scripts (best-effort, Spec 17) ─────
   // Never blocks or fails the issuance response — matches the soft-fail

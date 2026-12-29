@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getPortfolioBySlug } from '@/lib/portfolio/getPortfolioBySlug';
 import { PLATFORM_NAME } from '@/lib/partners/metadata';
 import { createClient } from '@/lib/supabase/server';
 import { getCandidateHomeSubdomain } from '@/lib/partners/candidateHomeSubdomain';
-import { ROOT_DOMAIN, isPartnerSubdomainLabel, resolvePartnerBranding } from '@/lib/partners/branding';
+import { isPartnerSubdomainLabel, partnerOrigin, resolvePartnerBranding } from '@/lib/partners/branding';
+import { Header } from '@/components/layout/Header';
 import { EditPortfolioButton } from './EditPortfolioButton';
 import { ShareButton } from './ShareButton';
 import { TemplateRenderer } from './templates/TemplateRenderer';
@@ -94,7 +96,11 @@ export default async function PortfolioPage({
     isOwner = !!ownerRow;
     homeSubdomain ??= await getCandidateHomeSubdomain(user.id);
   }
-  const backToHomeHref = homeSubdomain ? `https://${homeSubdomain}.${ROOT_DOMAIN}/` : '/';
+  // Straight to the dashboard for anyone who has one. A partner subdomain has
+  // no public home page: signed-out visitors get its sign-in page either way.
+  const backToHomeHref = homeSubdomain
+    ? `${partnerOrigin(homeSubdomain, (await headers()).get('host'))}/dashboard`
+    : user ? '/dashboard' : '/';
 
   return (
     <div
@@ -115,11 +121,14 @@ export default async function PortfolioPage({
           opacity: 0.7;
         }
       `}</style>
+      {/* Only the owner gets the site navbar. Everyone else sees the portfolio
+          on its own, like a CV. */}
+      {isOwner && <Header variant="solid" />}
       <main
         className="w-full mx-auto px-6"
         style={{
           maxWidth:      '720px',
-          paddingTop:    '88px',
+          paddingTop:    isOwner ? '112px' : '88px',
           paddingBottom: '120px',
         }}
       >
@@ -130,13 +139,13 @@ export default async function PortfolioPage({
             marginBottom:   '40px',
             display:        'flex',
             alignItems:     'center',
-            justifyContent: 'space-between',
+            justifyContent: isOwner ? 'flex-end' : 'space-between',
             gap:            '12px',
             animation:      'portfolio-fade-up 0.5s ease both',
             animationDelay: '0.15s',
           }}
         >
-          <Link
+          {!isOwner && <Link
             href={backToHomeHref}
             className="portfolio-back-link"
             style={{
@@ -152,8 +161,8 @@ export default async function PortfolioPage({
             }}
           >
             <span>←</span>
-            Back to Home
-          </Link>
+            {backToHomeHref === '/' ? 'Back to Home' : 'Back to Dashboard'}
+          </Link>}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ShareButton candidateName={data.candidate.fullName} slug={slug} />

@@ -5,6 +5,8 @@ import { generateSimulationBullet, generateDisciplineSummary } from './generate'
 import { runValidationGuard } from './validate';
 import { persistCvScript, findCurrentBySourceEvaluation, getCurrentSimulationScript } from './persist';
 import type { CvScriptFormats, CvScriptScope } from './types';
+import { notify } from '@/lib/notifications';
+import { candidateContext } from '@/lib/notifications/context';
 
 const QUALIFYING_MIN_RANK = verdictRank('Pass');
 const DISCIPLINE_SUMMARY_THRESHOLD = 2; // Spec 17 locked answer #3
@@ -75,6 +77,20 @@ export async function runCvScriptGeneration(
     results.push(
       await generateWithRetry('discipline_summary', () => generateDisciplineSummary(input), input, companyName)
     );
+  }
+
+  // Spec 23: cv_scripts.ready (in-app), once per evaluation that produced
+  // new wording. Never throws.
+  if (results.some((r) => r.status === 'generated')) {
+    const ctx = await candidateContext(input.candidateUserId);
+    await notify({
+      eventKey: 'cv_scripts.ready',
+      recipients: [{ userId: input.candidateUserId }],
+      partnerId: ctx.partnerId,
+      subject: { type: 'evaluation_result', id: input.sourceEvaluationId },
+      payload: { simulationTitle: input.simulationTitle },
+      dedupeKey: `cv_scripts.ready:${input.sourceEvaluationId}${force ? `:${Date.now()}` : ''}`,
+    });
   }
 
   return results;

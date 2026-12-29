@@ -3,8 +3,7 @@ import { requirePartner } from '@/lib/auth/permissions'
 import { elevateUser } from '@/lib/auth/elevateUser'
 import { isCrossOrgHijack } from '@/lib/auth/assertNoCrossOrgHijack'
 import { supabaseServer } from '@/lib/supabase/server'
-import { sendMentorAddedEmail } from '@/lib/email/mentor-notifications'
-import { partnerAppUrl } from '@/lib/partners/branding'
+import { notify } from '@/lib/notifications'
 
 export const runtime = 'nodejs'
 
@@ -77,28 +76,20 @@ export async function POST(request: NextRequest) {
   })
   if (upsertErr) return NextResponse.json({ error: upsertErr.message }, { status: 500 })
 
-  // Best-effort mentor-added notification — a send failure must NEVER fail the
-  // 200, the elevation already succeeded. Mirrors the invites POST pattern
-  // (awaited try/catch, not after()). appUrl read the same way as invites/route.
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL
-  if (appUrl && target.email) {
-    try {
-      const { data: partnerRow } = await supabaseServer
-        .from('partners')
-        .select('subdomain')
-        .eq('id', ctx.partnerId)
-        .maybeSingle()
-      const baseUrl = partnerAppUrl(partnerRow?.subdomain as string | null | undefined, appUrl)
-
-      await sendMentorAddedEmail({
-        to: target.email,
-        partnerId: ctx.partnerId,
-        consoleUrl: `${baseUrl}/mentor`,
-      })
-    } catch (e) {
-      console.error('[mentor-added email]', e)
-    }
-  }
+  // Mentor-added notification via notify() (Spec 23): in-app plus email,
+  // recorded first and retried by the sweep. It never fails the 200: the
+  // elevation already succeeded. The console link resolves to the partner's
+  // subdomain inside the template (resolveBrand).
+  const sent = await notify({
+    eventKey: 'mentoring.added',
+    recipients: [{ userId: target.id }],
+    partnerId: ctx.partnerId,
+    actorUserId: ctx.userId,
+    subject: { type: 'user', id: target.id },
+    payload: { consoleUrl: '/mentor' },
+    dedupeKey: `mentoring.added:${ctx.partnerId}:${target.id}:${new Date().toISOString().slice(0, 10)}`,
+  })
+  if (sent.error) console.error('[mentor-added notification]', sent.error)
 
   return NextResponse.json({
     success: true,

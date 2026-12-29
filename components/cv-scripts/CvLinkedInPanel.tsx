@@ -3,7 +3,7 @@
 import { VerdictChip } from '@/app/portfolio/[slug]/VerdictChip';
 import { CopyButton } from './CopyButton';
 
-const NAVY = '#003359';
+const NAVY = 'var(--color-navy)';
 
 type LinkedInProject = { title: string; description: string; url: string };
 

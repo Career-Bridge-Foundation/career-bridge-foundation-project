@@ -194,14 +194,14 @@ export function RubricTab({ slug }: RubricTabProps) {
   // ── Render ──────────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto px-8">
-        <Card><div className="p-6 text-slate-500 text-sm">Loading rubric…</div></Card>
+      <div className="max-w-6xl mx-auto px-3 sm:px-8">
+        <Card><div className="p-4 sm:p-6 text-slate-500 text-sm">Loading rubric…</div></Card>
       </div>
     )
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-8 space-y-6">
+    <div className="max-w-6xl mx-auto px-3 sm:px-8 space-y-6">
 
       {/* ── Save bar ── */}
       <div className="flex items-center justify-between">
@@ -245,7 +245,7 @@ export function RubricTab({ slug }: RubricTabProps) {
 
       {/* ── System Prompt ── */}
       <Card>
-        <div className="p-6 space-y-3">
+        <div className="p-4 sm:p-6 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-700">System Prompt</h3>
             <span className="text-xs text-slate-400">{systemPrompt.length} chars</span>
@@ -261,7 +261,7 @@ export function RubricTab({ slug }: RubricTabProps) {
 
       {/* ── Criteria ── */}
       <Card>
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-slate-700">Criteria</h3>
@@ -279,22 +279,21 @@ export function RubricTab({ slug }: RubricTabProps) {
             {criteria.map((criterion, index) => (
               <div
                 key={index}
-                className="grid gap-2 p-3 rounded-lg border border-slate-200 bg-slate-50"
-                style={{ gridTemplateColumns: '1fr 2fr 80px 32px' }}
+                className="grid grid-cols-[1fr_32px] gap-2 p-3 rounded-lg border border-slate-200 bg-slate-50 sm:grid-cols-[1fr_2fr_80px_32px]"
               >
                 <input
                   type="text"
                   value={criterion.name}
                   onChange={e => updateCriterion(index, 'name', e.target.value)}
                   placeholder="Criterion name"
-                  className="bg-white border border-slate-200 rounded-md px-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
+                  className="col-span-2 min-w-0 sm:col-span-1 bg-white border border-slate-200 rounded-md px-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
                 />
                 <input
                   type="text"
                   value={criterion.description}
                   onChange={e => updateCriterion(index, 'description', e.target.value)}
                   placeholder="Description (optional)"
-                  className="bg-white border border-slate-200 rounded-md px-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
+                  className="col-span-2 min-w-0 sm:col-span-1 bg-white border border-slate-200 rounded-md px-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
                 />
                 <div className="flex items-center gap-1.5">
                   <input
@@ -361,7 +360,7 @@ export function RubricTab({ slug }: RubricTabProps) {
 
       {/* ── Verdict Bands ── */}
       <Card>
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-slate-700">Verdict Bands</h3>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -369,7 +368,7 @@ export function RubricTab({ slug }: RubricTabProps) {
             </p>
           </div>
 
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {(['Distinction', 'Merit', 'Pass'] as const).map(band => {
               const style = VERDICT_BAND_COLORS[band]
               return (
@@ -447,9 +446,9 @@ export function RubricTab({ slug }: RubricTabProps) {
 
       {/* ── Evaluation Settings ── */}
       <Card>
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4">
           <h3 className="text-sm font-semibold text-slate-700">Evaluation Settings</h3>
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
             <div className="space-y-2">
               <label className="text-xs font-medium text-slate-500 block">Model</label>
               <select
@@ -485,7 +484,7 @@ export function RubricTab({ slug }: RubricTabProps) {
       {/* ── Version History ── */}
       {historicRubrics.length > 0 && (
         <Card>
-          <div className="p-6 space-y-4">
+          <div className="p-4 sm:p-6 space-y-4">
             <button
               onClick={() => setShowHistory(v => !v)}
               className="flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-900 transition-colors"

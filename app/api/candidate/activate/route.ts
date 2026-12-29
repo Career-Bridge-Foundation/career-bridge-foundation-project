@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, supabaseServer } from '@/lib/supabase/server'
+import { notify } from '@/lib/notifications'
+import { checkPartnerAllocation } from '@/lib/notifications/partnerOps'
 import { CURRENT_TERMS_VERSION } from '@/lib/entitlement/constants'
 import { canUseSponsoredCredits } from '@/lib/entitlement/sponsoredAccess'
 
@@ -133,6 +135,20 @@ export async function POST(request: Request) {
         { status: statusMap[rpc.code ?? ''] ?? 422 },
       )
     }
+
+    // First activation also welcomes a candidate who signed up directly
+    // (no partner token); for everyone else the dedupe key makes this a no-op.
+    await notify({
+      eventKey: 'account.welcome',
+      recipients: [{ userId: user.id }],
+      partnerId: portfolio.provisioned_by_partner ?? null,
+      subject: { type: 'user', id: user.id },
+      payload: { firstName: ((user.user_metadata?.full_name as string | undefined) ?? '').trim().split(/\s+/)[0] || null },
+      dedupeKey: `account.welcome:${user.id}`,
+    })
+
+    // Spec 23 7.3: an activation is what uses up the partner's allocation.
+    if (portfolio.provisioned_by_partner) await checkPartnerAllocation(portfolio.provisioned_by_partner as string)
 
     return NextResponse.json({
       ok:               true,

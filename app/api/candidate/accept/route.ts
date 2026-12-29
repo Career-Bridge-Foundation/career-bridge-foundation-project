@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseServer } from '@/lib/supabase/server'
-import { sendTermsAcceptedEmail } from '@/lib/email/termsAcceptedNotifications'
+import { notify } from '@/lib/notifications'
 
 export const runtime = 'nodejs'
 
@@ -90,22 +90,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'could not record acceptance' }, { status: 500 })
   }
 
-  // Best-effort copy-of-acceptance emails (Spec 19 decision 6) — one per
-  // document, never blocking the recorded acceptance on delivery. Emails are
-  // not part of the atomicity guarantee above by design (an email provider
-  // outage must never roll back a legally-meaningful acceptance).
-  if (user.email) {
-    const acceptedAt = new Date().toISOString()
-    for (const v of verified) {
-      sendTermsAcceptedEmail({
-        to: user.email,
-        documentType: v.document_type as 'platform_terms' | 'partner_programme_terms',
+  // Copy-of-acceptance notices (Spec 19 decision 6), one per document, via
+  // notify() (Spec 23): in-app plus email, recorded first and retried by the
+  // sweep. Deliberately outside the acceptance RPC's atomicity: an email
+  // provider outage must never roll back a legally meaningful acceptance.
+  const acceptedAt = new Date().toISOString()
+  await Promise.all(
+    verified.map(async (v) => {
+      const documentType = v.document_type as 'platform_terms' | 'partner_programme_terms'
+      const sent = await notify({
+        eventKey: 'legal.terms_accepted',
+        recipients: [{ userId: user.id }],
         partnerId: v.partner_id,
-        version: v.version,
-        acceptedAt,
-      }).catch((err) => console.error('[candidate/accept] confirmation email failed', v.document_type, err))
-    }
-  }
+        actorUserId: user.id,
+        subject: { type: 'terms_document', id: `${documentType}:${v.partner_id ?? 'platform'}:${v.version}` },
+        payload: { documentType, version: v.version, acceptedAt },
+        dedupeKey: `legal.terms_accepted:${user.id}:${documentType}:${v.partner_id ?? 'platform'}:${v.version}`,
+      })
+      if (sent.error) console.error('[candidate/accept] confirmation notification failed', v.document_type, sent.error)
+    }),
+  )
 
   return NextResponse.json({ success: true })
 }

@@ -4,8 +4,7 @@ import { useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff, CheckCircle } from 'lucide-react'
-import { Header } from '@/components/layout/Header'
-import { Footer } from '@/components/layout/Footer'
+import { AuthHeader, AuthFooter } from '@/components/auth/AuthChrome'
 import { useBranding } from '@/components/branding/BrandingProvider'
 import { createClient } from '@/lib/supabase/client'
 import { sanitizeNextPath } from '@/lib/auth/sanitizeNextPath'
@@ -89,7 +88,7 @@ function SignupForm() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Header variant="solid" />
+      <AuthHeader />
       <main className="flex-1 flex items-center justify-center px-6 py-16 pt-28">
         <div className="w-full max-w-[440px]">
           <div className="bg-white rounded-2xl border border-border-light shadow-lg p-8 md:p-10">
@@ -241,7 +240,7 @@ function SignupForm() {
           </div>
         </div>
       </main>
-      <Footer />
+      <AuthFooter />
     </div>
   )
 }

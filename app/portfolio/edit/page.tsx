@@ -6,15 +6,7 @@ import { latestResult } from '@/lib/portfolio/highestVerdictBand';
 import { parseDisplaySettings } from '@/lib/portfolio/displaySettings';
 import type { CvScriptRow } from '@/components/cv-scripts/CvLinkedInPanel';
 import { PortfolioEditPageContent } from './PortfolioEditPageContent';
-
-const NAVY = '#003359';
-const TEAL = '#4DC5D2';
-
-const PAGE_BACKGROUND = `
-  radial-gradient(ellipse at 75% 0%, rgba(77,197,210,0.07) 0%, transparent 55%),
-  radial-gradient(ellipse at 10% 80%, rgba(0,51,89,0.04) 0%, transparent 50%),
-  #FAFAFA
-`;
+import { EmptyPortfolio, PortfolioShell } from '../_portfolio-shell';
 
 type EvidenceItem = {
   id:            string;
@@ -188,120 +180,17 @@ export default async function PortfolioEditPage() {
   );
   const cvScripts: CvScriptRow[] = profile ? await loadCvScripts(user.id) : [];
 
-  if (!profile) {
-    return (
-      <div
-        className="min-h-screen flex flex-col items-center justify-center px-6 text-center"
-        style={{ background: PAGE_BACKGROUND }}
-      >
-        <div className="max-w-xl w-full">
-          <h1
-            style={{
-              fontFamily:   "'Fraunces', serif",
-              fontSize:     'clamp(1.9rem, 4vw, 3rem)',
-              fontWeight:   700,
-              color:        NAVY,
-              lineHeight:   1.15,
-              marginBottom: '16px',
-            }}
-          >
-            You don&apos;t have a portfolio yet
-          </h1>
-
-          <p
-            style={{
-              fontSize:  '15px',
-              color:     '#7a7a7a',
-              lineHeight: 1.8,
-              maxWidth:  '520px',
-              margin:    '0 auto 32px',
-            }}
-          >
-            Complete a simulation to create your portfolio, then come back here to edit it.
-          </p>
-
-          <Link
-            href="/simulations"
-            style={{
-              display:        'inline-flex',
-              alignItems:     'center',
-              justifyContent: 'center',
-              gap:            '8px',
-              fontSize:       '13px',
-              fontWeight:     600,
-              color:          '#fff',
-              background:     NAVY,
-              padding:        '12px 26px',
-              textDecoration: 'none',
-              letterSpacing:  '0.06em',
-            }}
-          >
-            Go to Simulations →
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  if (!profile) return <EmptyPortfolio />;
 
   return (
-    <div style={{ minHeight: '100vh', background: PAGE_BACKGROUND }}>
-      <style>{`
-        .portfolio-back-link { transition: opacity 0.2s ease; }
-        .portfolio-back-link:hover { opacity: 0.7; }
-      `}</style>
-
-      <main
-        className="w-full mx-auto px-6"
-        style={{
-          maxWidth:      '720px',
-          paddingTop:    '88px',
-          paddingBottom: '120px',
-        }}
-      >
-        <div style={{ marginBottom: '40px' }}>
-          <Link
-            href={`/portfolio/${profile.slug}`}
-            className="portfolio-back-link"
-            style={{
-              display:        'inline-flex',
-              alignItems:     'center',
-              gap:            '8px',
-              fontSize:       '11px',
-              fontWeight:     600,
-              color:          TEAL,
-              textDecoration: 'none',
-              letterSpacing:  '0.12em',
-              textTransform:  'uppercase',
-            }}
-          >
-            <span>←</span>
-            Back to Portfolio
-          </Link>
-        </div>
-
-        <h1
-          style={{
-            fontFamily:   "'Fraunces', serif",
-            fontSize:     'clamp(2rem, 5vw, 3rem)',
-            fontWeight:   700,
-            color:        NAVY,
-            lineHeight:   1.1,
-            marginBottom: '12px',
-          }}
-        >
-          Edit Your Portfolio
-        </h1>
-
-        <p
-          style={{
-            fontSize:     '14px',
-            color:        '#666',
-            lineHeight:   1.6,
-            marginBottom: '32px',
-          }}
-        >
-          Your public portfolio is visible to recruiters and anyone with your link. Make it count.
-        </p>
+    <PortfolioShell>
+      <Link href={`/portfolio/${profile.slug}`} className="text-sm font-medium text-teal hover:underline">
+        View public portfolio
+      </Link>
+      <h1 className="mt-4 text-2xl font-bold leading-heading text-navy md:text-3xl">Edit your portfolio</h1>
+      <p className="mb-8 mt-2 text-sm text-[#555]">
+        Your public portfolio is visible to recruiters and anyone with your link. Make it count.
+      </p>
 
         <PortfolioEditPageContent
           initial={{
@@ -318,7 +207,6 @@ export default async function PortfolioEditPage() {
             simulationTitles: Object.fromEntries(editableSimulations.map((s) => [s.simulationSlug, s.title])),
           }}
         />
-      </main>
-    </div>
+    </PortfolioShell>
   );
 }

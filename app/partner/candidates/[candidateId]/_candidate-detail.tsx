@@ -42,12 +42,12 @@ export function CandidateDetail({ detail }: { detail: PartnerCandidateDetail }) 
     <div className="space-y-6">
       <div>
         <Link href="/partner" className="text-sm text-slate-500 hover:text-slate-800">← Back to candidates</Link>
-        <div className="mt-3 flex items-start justify-between gap-4">
-          <div>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          <div className="min-w-0 break-words">
             <h1 className="text-2xl font-bold text-navy">{detail.fullName ?? 'Unnamed candidate'}</h1>
             <p className="text-sm text-slate-500">{detail.email ?? '—'}</p>
           </div>
-          <Link href={`/${detail.slug}`} className="shrink-0 text-sm font-medium text-teal hover:underline">Public portfolio ↗</Link>
+          <Link href={`/portfolio/${detail.slug}`} className="shrink-0 text-sm font-medium text-teal hover:underline">Public portfolio ↗</Link>
         </div>
         <div className="mt-3 flex flex-wrap gap-1">
           {detail.disciplines.map((s) => (
@@ -73,7 +73,7 @@ export function CandidateDetail({ detail }: { detail: PartnerCandidateDetail }) 
           const maxTotal = tasks.reduce((sum, t) => sum + t.maxScore, 0)
           return (
             <section key={sim.simulationSlug} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-              <div className="border-b border-slate-100 px-6 py-4">
+              <div className="border-b border-slate-100 px-4 py-4 sm:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="font-semibold text-slate-900">{sim.simulationSlug}</h2>
                   {sim.evaluation?.verdictBand && (
@@ -90,21 +90,21 @@ export function CandidateDetail({ detail }: { detail: PartnerCandidateDetail }) 
               </div>
 
               {sim.evaluation?.feedbackText && (
-                <div className="border-b border-slate-100 px-6 py-4">
+                <div className="border-b border-slate-100 px-4 py-4 sm:px-6">
                   <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Overall feedback</h3>
-                  <p className="whitespace-pre-wrap text-sm text-slate-700">{sim.evaluation.feedbackText}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{sim.evaluation.feedbackText}</p>
                 </div>
               )}
 
               {tasks.length > 0 && (
                 <div className="divide-y divide-slate-100">
                   {tasks.map((t) => (
-                    <div key={t.taskId} className="px-6 py-4">
+                    <div key={t.taskId} className="px-4 py-4 sm:px-6">
                       <div className="flex items-baseline justify-between gap-3">
                         <h3 className="text-sm font-semibold text-slate-900">Task {t.taskId}: {t.title}</h3>
                         <span className="shrink-0 text-sm font-medium text-slate-600">{t.score} / {t.maxScore}</span>
                       </div>
-                      {t.summary && <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{t.summary}</p>}
+                      {t.summary && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">{t.summary}</p>}
                       <TaskCriteria criteria={criteria.filter((c) => c.taskId === t.taskId)} />
                     </div>
                   ))}
@@ -112,17 +112,17 @@ export function CandidateDetail({ detail }: { detail: PartnerCandidateDetail }) 
               )}
 
               {sim.responses.length > 0 && (
-                <div className="border-t border-slate-200 bg-slate-50/50 px-6 py-4">
+                <div className="border-t border-slate-200 bg-slate-50/50 px-4 py-4 sm:px-6">
                   <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Candidate submissions</h3>
                   <div className="space-y-4">
                     {sim.responses.map((r) => (
                       <div key={r.taskNumber} className="rounded-md border border-slate-200 bg-white p-4">
                         <p className="mb-1 text-xs font-semibold text-slate-500">Task {r.taskNumber}</p>
-                        {r.responseText && <p className="whitespace-pre-wrap text-sm text-slate-700">{r.responseText}</p>}
+                        {r.responseText && <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{r.responseText}</p>}
                         {r.rationaleText && (
                           <div className="mt-2">
                             <p className="text-xs font-semibold text-slate-500">Rationale</p>
-                            <p className="whitespace-pre-wrap text-sm text-slate-600">{r.rationaleText}</p>
+                            <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{r.rationaleText}</p>
                           </div>
                         )}
                         {(r.files.length > 0 || r.linkUrls.length > 0) && (
